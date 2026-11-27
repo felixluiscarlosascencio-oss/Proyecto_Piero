@@ -87,11 +87,13 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
         <strong><?= number_format($cotizacionesVigentes) ?></strong>
         <small>Enviadas y dentro de vigencia</small>
     </article>
+    <?php if (! empty($puedeVerContratos)): ?>
     <article class="panel metric-card">
         <div class="metric-heading"><span>Monto contratado</span><i class="metric-icon icon-income" aria-hidden="true">S/</i></div>
         <strong>S/ <?= number_format($montoContratado, 2) ?></strong>
         <small><?= (int) $contratosActivos ?> contrato(s) activo(s)</small>
     </article>
+    <?php endif; ?>
 </div>
 
 <div class="dashboard-charts">
@@ -238,7 +240,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
                                         </a>
                                     <?php endif; ?>
-                                    <?php if (! empty($fila['contrato_id'])): ?>
+                                    <?php if (! empty($fila['contrato_id']) && ! empty($puedeVerContratos)): ?>
                                         <a class="icon-button" href="<?= base_url('admin/contratos/' . $fila['contrato_id']) ?>" title="Abrir contrato" aria-label="Abrir contrato de <?= esc($fila['codigo_visible']) ?>">
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></svg>
                                         </a>

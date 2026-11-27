@@ -105,7 +105,6 @@ class CotizacionController extends BaseController
         return view('admin/cotizaciones/nueva', [
             'serviciosCatalogo' => $this->catalogoServicios(),
             'duplicada' => null,
-            'siguienteVersion' => 1,
         ]);
     }
 
@@ -144,7 +143,6 @@ class CotizacionController extends BaseController
         return view('admin/cotizaciones/nueva', [
             'serviciosCatalogo' => $this->catalogoServicios(),
             'duplicada' => $cotizacion,
-            'siguienteVersion' => $this->siguienteVersion((string) $cotizacion['codigo_cotizacion']),
         ]);
     }
 
@@ -349,11 +347,8 @@ class CotizacionController extends BaseController
             'cotizacion'         => $cotizacion,
             'contrato'           => $contrato,
             'versiones'          => $versiones,
-            'ultimaVersionId'    => $ultimaVersionId,
-            'esUltimaVersion'    => $esUltimaVersion,
             'esSolicitud'        => ! $formal,
             'estadoEfectivo'     => $estadoEfectivo,
-            'administrador'      => $administrador,
             'puedeEditarPrecios' => $administrador && ! $formal
                 && (float) $cotizacion['precio_unitario'] <= 0
                 && $cotizacion['servicios'] !== [],
@@ -496,7 +491,7 @@ class CotizacionController extends BaseController
         }
         if (! $this->puedeEliminar($cotizacion, CotizacionModel::esCotizacionFormal($cotizacion), (string) ($cotizacion['codigo_cotizacion'] ?? ''))) {
             return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
-                ->with('error', 'Esta cotización tiene versiones o un contrato vinculado y debe conservarse para auditoría.');
+                ->with('error', 'Esta cotización tiene historial de auditoría, versiones posteriores o un contrato vinculado; debe conservarse.');
         }
 
         if (! AdminAccess::isAdmin()) {
@@ -535,6 +530,10 @@ class CotizacionController extends BaseController
         }
         if ($cotizacion['estado'] !== CotizacionModel::ESTADO_BORRADOR) {
             return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'Solo se puede enviar una cotización en borrador.');
+        }
+        if ($this->esVersionReemplazadaSegura((int) $cotizacion['id'])) {
+            return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
+                ->with('error', 'No se puede enviar una versión histórica; usa la versión más reciente.');
         }
         if ((float) $cotizacion['total_seccion'] <= 0 || (float) $cotizacion['total_seccion'] > 99999999.99) {
             return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
@@ -627,8 +626,7 @@ class CotizacionController extends BaseController
             return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
                 ->with('error', 'Solo una cotización enviada puede registrarse como aceptada o rechazada.');
         }
-        if ($cotizacion['cotizacion_origen_id'] !== null
-            && $this->esVersionReemplazadaSegura((int) $cotizacion['id'])) {
+        if ($this->esVersionReemplazadaSegura((int) $cotizacion['id'])) {
             return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
                 ->with('error', 'No se puede responder una versión histórica.');
         }
@@ -871,6 +869,15 @@ class CotizacionController extends BaseController
         if ($cotizacion['estado'] !== CotizacionModel::ESTADO_BORRADOR) {
             return false;
         }
+
+        // Si ya existen eventos de auditoría, la cotización debe conservarse.
+        $eventos = db_connect()->table('eventos_comerciales')
+            ->where('cotizacion_id', (int) $cotizacion['id'])
+            ->countAllResults();
+        if ($eventos > 0) {
+            return false;
+        }
+
         if ($formal && $codigo !== '') {
             if ($this->contratoDeCodigo($codigo) !== null) {
                 return false;

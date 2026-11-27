@@ -86,42 +86,49 @@
     <?php endif; ?>
 
     <?php if ($puedeCrearAjustes): ?>
+        <?php
+        $tipoOld = old('tipo');
+        $tipoSeleccionado = is_string($tipoOld) && in_array($tipoOld, ['alumnos', 'servicio', 'recargo'], true) ? $tipoOld : 'alumnos';
+        ?>
         <form class="quote-form contract-adjustment-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/ajustes') ?>" method="post">
             <?= csrf_field() ?>
             <h3>Registrar nueva adenda</h3>
             <div class="form-grid">
                 <label class="form-field">Tipo de ajuste
                     <select id="adjustment-type" name="tipo" required>
-                        <option value="alumnos">Cambio en cantidad de alumnos</option>
-                        <option value="servicio">Agregar o retirar servicio</option>
-                        <option value="recargo">Recargo</option>
+                        <option value="alumnos" <?= $tipoSeleccionado === 'alumnos' ? 'selected' : '' ?>>Cambio en cantidad de alumnos</option>
+                        <option value="servicio" <?= $tipoSeleccionado === 'servicio' ? 'selected' : '' ?>>Agregar o retirar servicio</option>
+                        <option value="recargo" <?= $tipoSeleccionado === 'recargo' ? 'selected' : '' ?>>Recargo</option>
                     </select>
                 </label>
                 <label class="form-field full">Motivo
                     <input name="motivo" minlength="5" maxlength="500" value="<?= esc(old('motivo')) ?>" required>
                 </label>
-                <div class="adjustment-fields" data-adjustment="alumnos">
+                <div class="adjustment-fields" data-adjustment="alumnos" <?= $tipoSeleccionado === 'alumnos' ? '' : 'hidden' ?>>
                     <label class="form-field">Variación de alumnos (+ / -)
                         <input class="compact-number" name="cantidad_delta" type="number" min="-10000" max="10000" step="1" onfocus="this.select()" value="<?= esc(old('cantidad_delta')) ?>">
                     </label>
                 </div>
-                <div class="adjustment-fields" data-adjustment="servicio" hidden>
+                <div class="adjustment-fields" data-adjustment="servicio" <?= $tipoSeleccionado === 'servicio' ? '' : 'hidden' ?>>
                     <label class="form-field">Acción
-                        <select name="accion_servicio"><option value="agregar">Agregar</option><option value="retirar">Retirar</option></select>
+                        <select name="accion_servicio">
+                            <option value="agregar" <?= old('accion_servicio') === 'retirar' ? '' : 'selected' ?>>Agregar</option>
+                            <option value="retirar" <?= old('accion_servicio') === 'retirar' ? 'selected' : '' ?>>Retirar</option>
+                        </select>
                     </label>
                     <label class="form-field">Servicio
-                        <input name="servicio_nombre" maxlength="120">
+                        <input name="servicio_nombre" maxlength="120" value="<?= esc(old('servicio_nombre')) ?>">
                     </label>
                     <label class="form-field">Cantidad
-                        <input class="compact-number" name="servicio_cantidad" type="number" min="1" max="10000" step="1" onfocus="this.select()" value="1">
+                        <input class="compact-number" name="servicio_cantidad" type="number" min="1" max="10000" step="1" onfocus="this.select()" value="<?= esc(old('servicio_cantidad') ?: '1') ?>">
                     </label>
                     <label class="form-field">Precio unitario (S/)
-                        <input class="compact-number money-number" name="servicio_precio" type="number" min="0" max="99999999.99" step="0.01" onfocus="this.select()">
+                        <input class="compact-number money-number" name="servicio_precio" type="number" min="0" max="99999999.99" step="0.01" onfocus="this.select()" value="<?= esc(old('servicio_precio')) ?>">
                     </label>
                 </div>
-                <div class="adjustment-fields" data-adjustment="recargo" hidden>
+                <div class="adjustment-fields" data-adjustment="recargo" <?= $tipoSeleccionado === 'recargo' ? '' : 'hidden' ?>>
                     <label class="form-field">Concepto
-                        <input name="concepto_recargo" maxlength="150">
+                        <input name="concepto_recargo" maxlength="150" value="<?= esc(old('concepto_recargo')) ?>">
                     </label>
                 </div>
                 <label class="form-field">Impacto financiero (S/)

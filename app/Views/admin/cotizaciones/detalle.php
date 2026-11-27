@@ -294,7 +294,7 @@ $contratoId = $contrato['id'] ?? null;
         <form action="<?= base_url('admin/cotizaciones/' . $cotizacion['id'] . '/eliminar') ?>" method="post">
             <?= csrf_field() ?>
             <h2 id="delete-title">Eliminar cotización</h2>
-            <p>Se eliminará <?= esc($codigo) ?>. Esta acción no se puede deshacer y solo está disponible para cotizaciones sin contrato ni versiones posteriores.</p>
+            <p>Se eliminará <?= esc($codigo) ?>. Esta acción no se puede deshacer y solo está disponible para cotizaciones sin contrato, sin versiones posteriores y sin historial de auditoría.</p>
             <div class="dialog-actions">
                 <button class="button secondary" type="button" data-close-dialog>Cancelar</button>
                 <button class="button danger" type="submit">Eliminar definitivamente</button>
