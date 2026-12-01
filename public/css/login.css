@@ -144,6 +144,33 @@ body {
     transition: all 0.3s ease;
 }
 
+.input-control.has-toggle {
+    padding-right: 48px;
+}
+
+.toggle-password {
+    align-items: center;
+    background: none;
+    border: 0;
+    color: #8c93a3;
+    cursor: pointer;
+    display: flex;
+    justify-content: center;
+    padding: 8px;
+    position: absolute;
+    right: 6px;
+}
+
+.toggle-password:hover,
+.toggle-password:focus-visible {
+    color: #b3922e;
+}
+
+.toggle-password:focus-visible {
+    outline: 2px solid #d4af37;
+    outline-offset: 2px;
+}
+
 .input-control:focus {
     border-color: #d4af37;
     background: #ffffff;

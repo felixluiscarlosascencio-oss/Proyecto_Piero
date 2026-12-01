@@ -67,7 +67,10 @@
                     <label for="password">Contraseña</label>
                     <div class="input-wrapper">
                         <i class="fa-solid fa-lock"></i>
-                        <input type="password" id="password" name="password" class="input-control" placeholder="••••••••" required>
+                        <input type="password" id="password" name="password" class="input-control has-toggle" placeholder="••••••••" required>
+                        <button type="button" class="toggle-password" id="toggle-password" aria-pressed="false" aria-label="Mostrar contraseña" aria-controls="password">
+                            <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                        </button>
                     </div>
                 </div>
 
@@ -81,6 +84,22 @@
     </div>
 
 </div>
+
+<script>
+(() => {
+    const input = document.getElementById('password');
+    const button = document.getElementById('toggle-password');
+    if (!input || !button) return;
+
+    button.addEventListener('click', () => {
+        const visible = input.type === 'text';
+        input.type = visible ? 'password' : 'text';
+        button.setAttribute('aria-pressed', String(!visible));
+        button.setAttribute('aria-label', visible ? 'Mostrar contraseña' : 'Ocultar contraseña');
+        button.querySelector('i').className = visible ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
+    });
+})();
+</script>
 
 </body>
 </html>

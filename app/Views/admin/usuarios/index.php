@@ -10,7 +10,15 @@
 
 <?php if ($mensaje = session()->getFlashdata('mensaje')): ?><div class="alert success"><?= esc($mensaje) ?></div><?php endif; ?>
 <?php if ($error = session()->getFlashdata('error')): ?><div class="alert error"><?= esc($error) ?></div><?php endif; ?>
+<?php $claveTemporal = session()->getFlashdata('clave_temporal'); ?>
+<?php if (is_array($claveTemporal)): ?>
+    <div class="alert success">
+        Clave temporal para <strong><?= esc($claveTemporal['usuario']) ?></strong>:
+        <code><?= esc($claveTemporal['clave']) ?></code>. Cópiala ahora; no se volverá a mostrar.
+    </div>
+<?php endif; ?>
 
+<?php if (! empty($esAdmin)): ?>
 <section class="panel quote-form">
     <h2>Crear cuenta del equipo</h2>
     <?php $permisosAnteriores = old('permisos'); ?>
@@ -50,6 +58,7 @@
         <button class="button primary" type="submit">Crear usuario</button>
     </form>
 </section>
+<?php endif; ?>
 
 <section class="panel">
     <h2>Cuentas existentes</h2>
@@ -66,9 +75,18 @@
                             <td><?= esc($usuario['usuario']) ?></td>
                             <td><?= esc($usuario['cargo'] ?: 'Sin cargo') ?></td>
                             <td><?= esc($usuario['rol']) ?></td>
-                            <td><?= (int) $usuario['activo'] === 1 ? 'Activo' : 'Inactivo' ?></td>
                             <td>
-                                <?php if ($usuario['rol'] !== 'Dueno'): ?>
+                                <?= (int) $usuario['activo'] === 1 ? 'Activo' : 'Inactivo' ?>
+                                <?php if ((int) ($usuario['debe_cambiar_password'] ?? 0) === 1): ?>
+                                    <br><small>Clave temporal pendiente</small>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php $protegida = (int) $usuario['id'] === 1
+                                    || (int) $usuario['id'] === (int) session()->get('id_usuario')
+                                    || $usuario['rol'] === 'Dueno'; ?>
+
+                                <?php if (! empty($esAdmin) && $usuario['rol'] !== 'Dueno'): ?>
                                 <details>
                                     <summary>Editar</summary>
                                     <form class="quote-form" action="<?= base_url('admin/usuarios/' . $usuario['id']) ?>" method="post">
@@ -100,7 +118,24 @@
                                     </form>
                                 </details>
                                 <?php endif; ?>
-                                <?php if ((int) ($usuario['creado_por'] ?? 0) === (int) session()->get('id_usuario') && (int) $usuario['id'] !== 1 && (int) $usuario['id'] !== (int) session()->get('id_usuario') && $usuario['rol'] !== 'Dueno'): ?>
+
+                                <?php if (! $protegida): ?>
+                                    <form class="inline-form" action="<?= base_url('admin/usuarios/' . $usuario['id'] . '/estado') ?>" method="post">
+                                        <?= csrf_field() ?>
+                                        <button class="button secondary compact" type="submit">
+                                            <?= (int) $usuario['activo'] === 1 ? 'Desactivar' : 'Reactivar' ?>
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
+
+                                <?php if (! empty($esAdmin) && ! $protegida): ?>
+                                    <form class="inline-form" action="<?= base_url('admin/usuarios/' . $usuario['id'] . '/reset-password') ?>" method="post" onsubmit="return confirm('¿Generar una clave temporal para esta cuenta?')">
+                                        <?= csrf_field() ?>
+                                        <button class="button secondary compact" type="submit">Clave temporal</button>
+                                    </form>
+                                <?php endif; ?>
+
+                                <?php if (! empty($esAdmin) && ! $protegida && (int) ($usuario['creado_por'] ?? 0) === (int) session()->get('id_usuario')): ?>
                                     <button class="button danger compact" type="button" data-delete-url="<?= base_url('admin/usuarios/' . $usuario['id'] . '/eliminar') ?>" data-delete-label="<?= esc($usuario['usuario']) ?>">Eliminar</button>
                                 <?php endif; ?>
                             </td>

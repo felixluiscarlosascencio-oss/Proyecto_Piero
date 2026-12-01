@@ -398,3 +398,45 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
     .filter-search { flex: 1 1 auto; }
     .heading-badges { justify-content: flex-start; }
 }
+
+/* ---------- Avance operativo del contrato ---------- */
+.stage-count { font-weight: 700; margin-right: 6px; }
+.stage-summary { color: var(--admin-muted); margin: 0 0 12px; }
+.stage-list { border: 1px solid var(--admin-line); border-radius: 8px; overflow: hidden; }
+.stage-row { align-items: center; border-bottom: 1px solid var(--admin-line); display: flex; flex-wrap: wrap; gap: 10px 14px; justify-content: space-between; padding: 11px 13px; }
+.stage-row:last-child { border-bottom: 0; }
+.stage-info { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.stage-info strong { min-width: 120px; }
+.stage-info small { color: var(--admin-muted); }
+.stage-status-pendiente { background: #ffe8d4; border-color: #f2bf93; color: #8a3f00; }
+.stage-status-en_proceso { background: #e0eefb; border-color: #a9cdee; color: #0b4a7a; }
+.stage-status-completada { background: #dff3e5; border-color: #9fd3ae; color: #14602e; }
+.stage-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; }
+.stage-actions input:not([type="hidden"]) { max-width: 240px; padding: 7px 9px; width: auto; }
+.stage-actions .button { margin: 0; }
+.stage-delivery { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; overflow-wrap: anywhere; }
+
+@media (max-width: 600px) {
+    .stage-row { align-items: flex-start; }
+    .stage-actions { justify-content: flex-start; width: 100%; }
+    .stage-actions input:not([type="hidden"]) { max-width: 100%; width: 100%; }
+}
+
+/* ---------- Alumnos y excepciones ---------- */
+.student-table { min-width: 880px; }
+.student-table td { vertical-align: top; }
+.student-table summary { color: var(--admin-accent-text); cursor: pointer; font-size: 13px; font-weight: 600; }
+.student-form { align-items: center; display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.student-form input, .student-form select { max-width: 220px; padding: 7px 9px; }
+.student-form .button { margin: 0; }
+.student-check { align-items: center; display: flex; gap: 7px; }
+.student-check input { width: auto; }
+
+@media (max-width: 600px) {
+    .student-form input, .student-form select { max-width: 100%; width: 100%; }
+}
+
+/* ---------- Cuentas ---------- */
+.inline-form { display: inline-block; margin: 0; }
+.inline-form .button { margin: 3px 3px 3px 0; }
+.inline-form + .inline-form { margin-left: 2px; }

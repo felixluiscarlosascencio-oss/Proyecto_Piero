@@ -4,6 +4,17 @@ namespace App\Libraries;
 
 class AdminAccess
 {
+    /**
+     * Catálogo único de permisos. No duplicar esta lista en controladores.
+     */
+    public const PERMISSIONS = [
+        'cotizaciones.ver'      => 'Ver cotizaciones',
+        'cotizaciones.eliminar' => 'Solicitar eliminación de cotizaciones',
+        'contratos.ver'         => 'Ver contratos',
+        'contratos.editar'      => 'Editar contratos',
+        'usuarios.editar'       => 'Administrar cuentas del equipo',
+    ];
+
     private const DEFAULT_PERMISSIONS = [
         'Secretaria' => ['cotizaciones.ver', 'cotizaciones.eliminar', 'contratos.ver', 'contratos.editar'],
         'Encargado'  => ['cotizaciones.ver', 'cotizaciones.eliminar', 'contratos.ver', 'contratos.editar'],
@@ -14,6 +25,17 @@ class AdminAccess
     public static function isAdmin(): bool
     {
         return session()->get('rol') === 'Dueno';
+    }
+
+    public static function normalizePermissions($permissions): array
+    {
+        if (! is_array($permissions)) {
+            return [];
+        }
+
+        $permissions = array_filter($permissions, 'is_string');
+
+        return array_values(array_intersect(array_unique($permissions), array_keys(self::PERMISSIONS)));
     }
 
     public static function can(string $permission): bool

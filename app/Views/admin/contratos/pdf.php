@@ -57,15 +57,39 @@
                     <tr>
                         <td><?= esc($ajuste['codigo'] ?: 'ADE-' . $ajuste['id']) ?></td>
                         <td><?= esc(! empty($ajuste['creado_en']) ? date('d/m/Y', strtotime($ajuste['creado_en'])) : 'Sin fecha') ?></td>
-                        <td><?= esc(ucfirst((string) $ajuste['tipo'])) ?></td>
+                        <td><?= esc($ajuste['tipo'] === 'alumno_excepcion' ? 'Excepción por alumno' : ucfirst((string) $ajuste['tipo'])) ?></td>
                         <td><?= esc($ajuste['motivo']) ?></td>
                         <td>S/ <?= number_format((float) ($ajuste['impacto_financiero'] ?? 0), 2) ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
         </table>
+        <?php if (($alumnos ?? []) !== []): ?>
+            <h2>Excepciones por alumno</h2>
+            <table>
+                <thead><tr><th>Alumno</th><th>Precio aplicado</th><th>Diferencia</th></tr></thead>
+                <tbody>
+                    <?php foreach ($alumnos as $alumno): ?>
+                        <tr>
+                            <td><?= esc($alumno['nombre_completo']) ?></td>
+                            <td>S/ <?= number_format((float) ($alumno['precio_aplicado'] ?? 0), 2) ?></td>
+                            <td><?= ((float) ($alumno['excepcion_delta'] ?? 0) > 0 ? '+' : '−') ?> S/ <?= number_format(abs((float) ($alumno['excepcion_delta'] ?? 0)), 2) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p class="meta">Las diferencias por alumno ya están incluidas en el monto vigente y el saldo.</p>
+        <?php endif; ?>
         <p class="total">Monto vigente: S/ <?= number_format((float) ($montoVigente ?? $contrato['monto_total']), 2) ?></p>
     <?php endif; ?>
+    <p class="total">
+        Saldo vigente:
+        <?php if (($saldoVigente ?? 0) < 0): ?>
+            S/ <?= number_format(abs((float) $saldoVigente), 2) ?> a favor
+        <?php else: ?>
+            S/ <?= number_format((float) ($saldoVigente ?? 0), 2) ?>
+        <?php endif; ?>
+    </p>
 
     <h2>Programación</h2>
     <?php if ($contrato['agenda'] === []): ?>

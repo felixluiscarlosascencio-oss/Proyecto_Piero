@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
 use App\Libraries\CatalogoServicios;
+use App\Libraries\ContratoEtapas;
 use App\Libraries\DocumentoCodigo;
 use App\Models\CotizacionModel;
 use App\Models\ServicioModel;
@@ -752,6 +753,7 @@ class CotizacionController extends BaseController
             if ($contratoId < 1) {
                 throw new \RuntimeException('The contract could not be saved.');
             }
+            ContratoEtapas::inicializar($db, $contratoId, date('Y-m-d H:i:s'));
             $this->registrarEvento($db, 'contrato_creado', $id, $contratoId, [
                 'codigo_contrato' => $codigoContrato,
             ]);

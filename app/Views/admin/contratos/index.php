@@ -16,7 +16,7 @@
 <?php else: ?>
     <section class="panel table-wrap">
         <table class="data-table">
-            <thead><tr><th>Contrato</th><th>Institución</th><th>Promoción / aula</th><th>Alumnos</th><th>Monto</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <thead><tr><th>Contrato</th><th>Institución</th><th>Promoción / aula</th><th>Alumnos</th><th>Monto</th><th>Estado</th><th>Avance</th><th>Acciones</th></tr></thead>
             <tbody>
                 <?php foreach ($contratos as $contrato): ?>
                     <?php
@@ -31,6 +31,13 @@
                         <td><?= esc($contrato['cant_alumnos_inicial'] ?? 0) ?></td>
                         <td>S/ <?= number_format((float) ($contrato['monto_total'] ?? 0), 2) ?></td>
                         <td><span class="status status-<?= $cerrado ? 'vencida' : 'aceptada' ?>"><?= esc($estado) ?></span></td>
+                        <td>
+                            <?php $completadas = (int) ($contrato['etapas_completadas'] ?? 0); $totalEtapas = (int) ($contrato['etapas_total'] ?? 0); ?>
+                            <span class="stage-count"><?= $completadas ?>/<?= $totalEtapas ?></span>
+                            <?php if ($totalEtapas > 0 && $completadas === $totalEtapas): ?>
+                                <span class="status status-aceptada">Completado</span>
+                            <?php endif; ?>
+                        </td>
                         <td>
                             <div class="icon-actions">
                                 <a class="icon-button" href="<?= base_url('admin/contratos/' . $contrato['id']) ?>" title="Ver contrato y adendas" aria-label="Ver contrato <?= esc($codigo) ?>">

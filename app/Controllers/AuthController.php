@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Text;
 use Config\Database;
 
 class AuthController extends BaseController
@@ -70,7 +71,59 @@ class AuthController extends BaseController
             'logged_in'  => true,
         ]);
 
+        if ((int) ($user['debe_cambiar_password'] ?? 0) === 1) {
+            return redirect()->to(base_url('admin/cambiar-password'))
+                ->with('error', 'Debes cambiar la contraseña temporal antes de continuar.');
+        }
+
         return redirect()->to(base_url('admin/dashboard'));
+    }
+
+    public function mostrarCambioPassword()
+    {
+        if (session()->get('logged_in') !== true) {
+            return redirect()->to(base_url('login'));
+        }
+
+        return view('admin/cambiar_password');
+    }
+
+    public function cambiarPassword()
+    {
+        if (session()->get('logged_in') !== true) {
+            return redirect()->to(base_url('login'));
+        }
+
+        $actual = (string) $this->request->getPost('password_actual');
+        $nueva = (string) $this->request->getPost('password_nueva');
+        $confirmacion = (string) $this->request->getPost('password_confirmacion');
+        $longitud = Text::length($nueva);
+
+        if ($longitud < 10
+            || $longitud > 255
+            || $nueva !== $confirmacion
+            || $nueva === $actual) {
+            return redirect()->to(base_url('admin/cambiar-password'))
+                ->with('error', 'La nueva contraseña debe tener al menos 10 caracteres, coincidir con la confirmación y ser distinta de la actual.');
+        }
+
+        $db = Database::connect();
+        $userId = (int) session()->get('id_usuario');
+        $user = $db->table('usuarios')->where('id', $userId)->get()->getRowArray();
+
+        if ($user === null || ! password_verify($actual, (string) ($user['password_hash'] ?? ''))) {
+            return redirect()->to(base_url('admin/cambiar-password'))
+                ->with('error', 'La contraseña temporal o actual no es correcta.');
+        }
+
+        $db->table('usuarios')->where('id', $userId)->update([
+            'password_hash'         => password_hash($nueva, PASSWORD_DEFAULT),
+            'debe_cambiar_password' => 0,
+        ]);
+
+        session()->regenerate();
+
+        return redirect()->to(base_url('admin/dashboard'))->with('mensaje', 'Contraseña actualizada.');
     }
 
     public function logout()

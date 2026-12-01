@@ -13,6 +13,8 @@ $routes->post('cotizaciones/solicitar', 'SolicitudCotizacionController::crear');
 $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->get('/', 'DashboardController::index');
     $routes->get('dashboard', 'DashboardController::index');
+    $routes->get('cambiar-password', 'AuthController::mostrarCambioPassword');
+    $routes->post('cambiar-password', 'AuthController::cambiarPassword');
     $routes->get('reportes', 'DashboardController::reportes');
     $routes->get('buscar', 'DashboardController::buscar');
     $routes->get('cotizaciones', 'CotizacionController::index');
@@ -31,10 +33,12 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->post('cotizaciones/(:num)/contrato', 'CotizacionController::pasarAContrato/$1', ['filter' => 'auth:admin']);
     $routes->get('cotizaciones/(:num)/pdf', 'CotizacionController::descargarPdf/$1');
 
-    $routes->get('usuarios', 'UsuarioAdminController::index', ['filter' => 'auth:admin']);
+    $routes->get('usuarios', 'UsuarioAdminController::index');
     $routes->post('usuarios', 'UsuarioAdminController::crear', ['filter' => 'auth:admin']);
     $routes->post('usuarios/(:num)', 'UsuarioAdminController::actualizar/$1', ['filter' => 'auth:admin']);
     $routes->post('usuarios/(:num)/eliminar', 'UsuarioAdminController::eliminar/$1', ['filter' => 'auth:admin']);
+    $routes->post('usuarios/(:num)/estado', 'UsuarioAdminController::cambiarEstado/$1');
+    $routes->post('usuarios/(:num)/reset-password', 'UsuarioAdminController::resetPassword/$1', ['filter' => 'auth:admin']);
 
     $routes->get('solicitudes', 'SolicitudAdminController::index', ['filter' => 'auth:admin']);
     $routes->post('solicitudes/(:num)/aprobar', 'SolicitudAdminController::resolver/$1/aprobar', ['filter' => 'auth:admin']);
@@ -51,4 +55,9 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->get('contratos/(:num)', 'ContratoController::editar/$1');
     $routes->get('contratos/(:num)/pdf', 'ContratoController::descargarPdf/$1');
     $routes->post('contratos/(:num)/ajustes', 'ContratoController::crearAjuste/$1');
+    $routes->post('contratos/(:num)/etapas', 'ContratoController::actualizarEtapa/$1');
+    $routes->post('contratos/(:num)/alumnos', 'ContratoController::guardarAlumno/$1');
+    $routes->post('contratos/(:num)/alumnos/(:num)', 'ContratoController::guardarAlumno/$1/$2');
+    $routes->post('contratos/(:num)/alumnos/(:num)/eliminar', 'ContratoController::eliminarAlumno/$1/$2');
+    $routes->post('contratos/(:num)/alumnos/(:num)/excepcion', 'ContratoController::crearExcepcionAlumno/$1/$2');
 });

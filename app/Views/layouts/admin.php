@@ -40,11 +40,13 @@ $esFormularioCotizacion = $rutaActual === 'admin/cotizaciones/nueva'
                         <?php endif; ?>
                     </div>
                 <?php endif; ?>
-                <?php if (\App\Libraries\AdminAccess::isAdmin()): ?>
+                <?php if (\App\Libraries\AdminAccess::isAdmin() || \App\Libraries\AdminAccess::can('usuarios.editar')): ?>
                     <div class="admin-nav-group">
                         <h2 class="admin-nav-heading">Administración</h2>
                         <a href="<?= base_url('admin/usuarios') ?>" <?= str_starts_with($rutaActual, 'admin/usuarios') ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h4M19 6v4"/></svg>Usuarios</a>
-                        <a href="<?= base_url('admin/reportes') ?>" <?= $rutaActual === 'admin/reportes' ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reportes</a>
+                        <?php if (\App\Libraries\AdminAccess::isAdmin()): ?>
+                            <a href="<?= base_url('admin/reportes') ?>" <?= $rutaActual === 'admin/reportes' ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reportes</a>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
             </nav>
@@ -79,7 +81,7 @@ $esFormularioCotizacion = $rutaActual === 'admin/cotizaciones/nueva'
                                     <span><?= esc($cargoAdmin) ?></span>
                                 </span>
                             </div>
-                            <?php if (\App\Libraries\AdminAccess::isAdmin()): ?>
+                            <?php if (\App\Libraries\AdminAccess::isAdmin() || \App\Libraries\AdminAccess::can('usuarios.editar')): ?>
                                 <a href="<?= base_url('admin/usuarios') ?>">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h4M19 6v4"/></svg>
                                     Administrar usuarios
