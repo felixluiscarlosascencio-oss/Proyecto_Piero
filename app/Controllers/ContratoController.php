@@ -80,6 +80,15 @@ class ContratoController extends BaseController
         }
         $montoPagado = (float) ($contrato['monto_pagado'] ?? 0);
         $saldoVigente = round($montoVigente - $montoPagado, 2);
+        $personaVigente = $this->personaVigente($contrato, $ajustes);
+
+        $serviciosCatalogo = $db->tableExists('servicios')
+            ? $db->table('servicios')
+                ->select('id, nombre_item, precio_interno')
+                ->orderBy('nombre_item', 'ASC')
+                ->get()
+                ->getResultArray()
+            : [];
 
         $costoInternoEstimado = null;
         if (AdminAccess::isAdmin()) {
@@ -119,6 +128,8 @@ class ContratoController extends BaseController
             'precioBaseAlumno' => $precioBaseAlumno,
             'montoVigente' => $montoVigente,
             'saldoVigente' => $saldoVigente,
+            'personaVigente' => $personaVigente,
+            'serviciosCatalogo' => $serviciosCatalogo,
             'costoInternoEstimado' => $costoInternoEstimado,
         ]);
     }
@@ -203,110 +214,6 @@ class ContratoController extends BaseController
         return redirect()->to($urlContrato)->with('mensaje', 'Avance operativo actualizado.');
     }
 
-    public function crearAjuste(int $id)
-    {
-        if (! AdminAccess::can('contratos.editar')) {
-            return redirect()->to(base_url('admin/contratos'))->with('error', 'No tienes permiso para registrar adendas.');
-        }
-
-        $db = Database::connect();
-        if ($db->table('contratos')->where('id', $id)->countAllResults() === 0) {
-            return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
-        }
-
-        $tipo = $this->postString('tipo');
-        $motivo = $this->postString('motivo');
-        $impacto = $this->request->getPost('impacto_financiero');
-        if (! in_array($tipo, ['alumnos', 'servicio', 'recargo'], true)
-            || mb_strlen($motivo) < 5
-            || mb_strlen($motivo) > 500
-            || ($tipo !== 'servicio' && (! is_numeric($impacto) || abs((float) $impacto) > 99999999.99))) {
-            return redirect()->back()->withInput()->with('error', 'Revisa el tipo, motivo e impacto financiero de la adenda.');
-        }
-
-        $detalle = [];
-        $impactoFinanciero = is_numeric($impacto) ? round((float) $impacto, 2) : 0.0;
-        if ($tipo === 'alumnos') {
-            $cantidadDelta = filter_var($this->request->getPost('cantidad_delta'), FILTER_VALIDATE_INT);
-            if ($cantidadDelta === false || $cantidadDelta === 0 || abs($cantidadDelta) > 10000) {
-                return redirect()->back()->withInput()->with('error', 'La variación de alumnos debe ser un entero entre -10000 y 10000, distinto de cero.');
-            }
-            $detalle = ['cantidad_alumnos_delta' => $cantidadDelta];
-        } elseif ($tipo === 'servicio') {
-            $accion = $this->postString('accion_servicio');
-            $nombre = $this->postString('servicio_nombre');
-            $cantidad = filter_var($this->request->getPost('servicio_cantidad'), FILTER_VALIDATE_INT);
-            $precio = $this->request->getPost('servicio_precio');
-            if (! in_array($accion, ['agregar', 'retirar'], true)
-                || $nombre === ''
-                || mb_strlen($nombre) > 120
-                || $cantidad === false
-                || $cantidad < 1
-                || $cantidad > 10000
-                || ! is_numeric($precio)
-                || (float) $precio < 0
-                || (float) $precio > 99999999.99
-                || $cantidad * (float) $precio > 99999999.99) {
-                return redirect()->back()->withInput()->with('error', 'Revisa la operación, servicio, cantidad y precio de la adenda.');
-            }
-            $impactoFinanciero = round($cantidad * (float) $precio, 2) * ($accion === 'retirar' ? -1 : 1);
-            $detalle = [
-                'accion' => $accion,
-                'servicio' => $nombre,
-                'cantidad' => $cantidad,
-                'precio_unitario' => round((float) $precio, 2),
-            ];
-        } else {
-            $concepto = $this->postString('concepto_recargo');
-            if ($concepto === '' || mb_strlen($concepto) > 150 || $impactoFinanciero <= 0) {
-                return redirect()->back()->withInput()->with('error', 'El recargo necesita un concepto y un impacto positivo.');
-            }
-            $detalle = ['concepto' => $concepto];
-        }
-
-        $db->transBegin();
-        try {
-            $codigo = DocumentoCodigo::siguiente(DocumentoCodigo::ADE);
-            $insertado = $db->table('contrato_ajustes')->insert([
-                'codigo' => $codigo,
-                'contrato_id' => $id,
-                'tipo' => $tipo,
-                'motivo' => $motivo,
-                'detalle_json' => json_encode($detalle, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'impacto_financiero' => $impactoFinanciero,
-                'creado_por' => (int) session()->get('id_usuario'),
-                'creado_en' => date('Y-m-d H:i:s'),
-            ]);
-            if (! $insertado) {
-                throw new \RuntimeException('The addendum could not be saved.');
-            }
-            $db->table('eventos_comerciales')->insert([
-                'cotizacion_id' => null,
-                'contrato_id' => $id,
-                'tipo' => 'adenda_creada',
-                'detalle' => json_encode([
-                    'codigo' => $codigo,
-                    'tipo' => $tipo,
-                    'impacto' => $impactoFinanciero,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'usuario_id' => (int) session()->get('id_usuario'),
-                'creado_en' => date('Y-m-d H:i:s'),
-            ]);
-            $this->recalcularSaldoContrato($db, $id);
-            if ($db->transStatus() === false) {
-                throw new \RuntimeException('The addendum transaction failed.');
-            }
-            $db->transCommit();
-        } catch (Throwable $exception) {
-            $db->transRollback();
-            log_message('error', 'Failed to create a contract addendum for contract #' . $id . ': ' . $exception->getMessage());
-
-            return redirect()->back()->withInput()->with('error', 'No se pudo guardar la adenda.');
-        }
-
-        return redirect()->to(base_url('admin/contratos/' . $id))->with('mensaje', 'Adenda ' . $codigo . ' registrada. El contrato original permanece sin cambios.');
-    }
-
     private function etapasPorContrato($db, array $contratoIds): array
     {
         if ($contratoIds === []) {
@@ -349,12 +256,12 @@ class ContratoController extends BaseController
         return $etapas;
     }
 
-    public function guardarAlumno(int $id, ?int $alumnoId = null)
+    public function registrarCambio(int $id)
     {
-        $urlContrato = base_url('admin/contratos/' . $id);
+        $url = base_url('admin/contratos/' . $id);
 
         if (! AdminAccess::can('contratos.editar')) {
-            return redirect()->to($urlContrato)->with('error', 'No tienes permiso para editar alumnos.');
+            return redirect()->to($url)->with('error', 'No tienes permiso para registrar cambios.');
         }
 
         $db = Database::connect();
@@ -363,65 +270,239 @@ class ContratoController extends BaseController
             return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
         }
 
-        $alumno = null;
-        if ($alumnoId !== null) {
-            $alumno = $this->alumnoDelContrato($db, $id, $alumnoId);
-            if ($alumno === null) {
-                return redirect()->to($urlContrato)->with('error', 'El alumno no pertenece a este contrato.');
+        $tipo = $this->postString('tipo_cambio');
+        $motivo = $this->postString('motivo');
+
+        if (! in_array($tipo, ['alumno_alta', 'alumno_retiro', 'alumno_excepcion', 'persona', 'servicio'], true)
+            || mb_strlen($motivo) < 5
+            || mb_strlen($motivo) > 500) {
+            return $this->errorCambio($url, 'Selecciona el cambio y escribe un motivo de 5 a 500 caracteres.');
+        }
+
+        $impacto = 0.0;
+        $detalle = [];
+        $alumnoId = null;
+        $nuevoAlumno = null;
+        $actualizarAlumno = [];
+        $detalleAlumno = null;
+
+        if ($tipo === 'alumno_alta') {
+            $nombre = $this->postString('nombre_completo');
+            $numero = $this->enteroOpcional('numero_lista', 1, 9999);
+            $registro = $this->postString('tipo_registro');
+            $observaciones = $this->postString('observaciones');
+            $monto = $this->montoPost('monto_alta');
+
+            if (mb_strlen($nombre) < 2
+                || mb_strlen($nombre) > 150
+                || $numero === false
+                || ! in_array($registro, ['Regular', 'Incorporado'], true)
+                || mb_strlen($observaciones) > 255
+                || $monto === null
+                || $monto < 0) {
+                return $this->errorCambio($url, 'Revisa los datos del alumno y el monto de alta.');
             }
-        }
 
-        $nombre = $this->postString('nombre_completo');
-        $numeroRaw = $this->request->getPost('numero_lista');
-        $numero = ($numeroRaw === null || $numeroRaw === '')
-            ? null
-            : filter_var($numeroRaw, FILTER_VALIDATE_INT);
-        $tipo = $this->postString('tipo_registro');
-        $estado = $this->postString('estado');
-        $observaciones = $this->postString('observaciones');
+            $nuevoAlumno = [
+                'contrato_id'       => $id,
+                'nombre_completo'   => $nombre,
+                'numero_lista'      => $numero,
+                'tipo_registro'     => $registro,
+                'precio_aplicado'   => $monto,
+                'incluir_en_cuadro' => $this->request->getPost('incluir_en_cuadro') ? 1 : 0,
+                'estado'            => 'Activo',
+                'observaciones'     => $observaciones !== '' ? $observaciones : null,
+            ];
+            $impacto = $monto;
+            $detalle = ['accion' => 'alta', 'alumno' => $nombre, 'monto' => $monto];
+        } elseif ($tipo === 'alumno_retiro' || $tipo === 'alumno_excepcion') {
+            $alumnoId = (int) $this->request->getPost('alumno_id');
+            $alumno = $alumnoId > 0 ? $this->alumnoDelContrato($db, $id, $alumnoId) : null;
+            if ($alumno === null) {
+                return $this->errorCambio($url, 'Selecciona un alumno del contrato.');
+            }
+            if ((string) $alumno['estado'] === 'Retirado') {
+                return $this->errorCambio($url, 'El alumno ya está retirado.');
+            }
 
-        $numeroValido = $numero === null || ($numero !== false && $numero >= 1 && $numero <= 9999);
+            $precioActual = $alumno['precio_aplicado'] === null
+                ? $this->precioBaseContrato($contrato)
+                : round((float) $alumno['precio_aplicado'], 2);
+            $monto = $this->montoPost('monto_alumno');
 
-        if (mb_strlen($nombre) < 2
-            || mb_strlen($nombre) > 150
-            || ! $numeroValido
-            || ! in_array($tipo, ['Regular', 'Incorporado'], true)
-            || ! in_array($estado, ['Activo', 'Retirado'], true)
-            || mb_strlen($observaciones) > 255) {
-            return redirect()->to($urlContrato)->withInput()->with('error', 'Revisa los datos del alumno.');
-        }
+            if ($monto === null || $monto < 0) {
+                return $this->errorCambio($url, 'El monto debe estar entre 0.00 y 99999999.99.');
+            }
 
-        $datos = [
-            'nombre_completo'   => $nombre,
-            'numero_lista'      => $numero === false ? null : $numero,
-            'tipo_registro'     => $tipo,
-            'estado'            => $estado,
-            'incluir_en_cuadro' => $this->request->getPost('incluir_en_cuadro') ? 1 : 0,
-            'observaciones'     => $observaciones !== '' ? $observaciones : null,
-        ];
+            if ($tipo === 'alumno_retiro') {
+                $actualizarAlumno = ['estado' => 'Retirado'];
+                $impacto = round(-$monto, 2);
+                $detalle = [
+                    'accion'           => 'retiro',
+                    'alumno_id'        => $alumnoId,
+                    'alumno'           => $alumno['nombre_completo'],
+                    'precio_anterior'  => $precioActual,
+                    'monto_descontado' => $monto,
+                ];
+            } else {
+                $delta = round($monto - $precioActual, 2);
+                if ($delta === 0.0) {
+                    return $this->errorCambio($url, 'El nuevo precio debe ser distinto del actual.');
+                }
 
-        if ($alumno === null) {
-            $datos['contrato_id'] = $id;
-            $datos['precio_aplicado'] = $this->precioBaseContrato($contrato);
-            $db->table('alumnos')->insert($datos);
-            $mensaje = 'Alumno agregado al padrón.';
+                $actualizarAlumno = ['precio_aplicado' => $monto];
+                $impacto = $delta;
+                $detalle = [
+                    'accion'          => 'excepcion',
+                    'alumno_id'       => $alumnoId,
+                    'alumno'          => $alumno['nombre_completo'],
+                    'precio_anterior' => $precioActual,
+                    'precio_nuevo'    => $monto,
+                ];
+                $detalleAlumno = [
+                    'alumno_id'       => $alumnoId,
+                    'precio_anterior' => $precioActual,
+                    'precio_nuevo'    => $monto,
+                    'delta'           => $delta,
+                ];
+            }
+        } elseif ($tipo === 'persona') {
+            $persona = $this->postString('persona_encargada');
+            $telefono = $this->postString('telefono_contacto');
+
+            if (mb_strlen($persona) < 2
+                || mb_strlen($persona) > 150
+                || ! preg_match('/^[0-9]{9}$/', $telefono)) {
+                return $this->errorCambio($url, 'Revisa el nombre y el teléfono/WhatsApp de 9 dígitos.');
+            }
+
+            $detalle = [
+                'persona_anterior'  => (string) ($contrato['persona_encargada'] ?? ''),
+                'telefono_anterior' => (string) ($contrato['telefono_contacto'] ?? ''),
+                'persona_nueva'     => $persona,
+                'telefono_nuevo'    => $telefono,
+            ];
         } else {
-            $db->table('alumnos')
-                ->where('id', $alumnoId)
-                ->where('contrato_id', $id)
-                ->update($datos);
-            $mensaje = 'Datos del alumno actualizados.';
+            $servicioId = (int) $this->request->getPost('servicio_id');
+            $servicio = $servicioId > 0
+                ? $db->table('servicios')
+                    ->select('id, nombre_item, precio_interno')
+                    ->where('id', $servicioId)
+                    ->get()
+                    ->getRowArray()
+                : null;
+            $monto = $this->montoPost('monto_servicio');
+            $extra = $this->montoPost('ajuste_extra', true);
+
+            if ($servicio === null
+                || $monto === null
+                || $monto < 0
+                || $extra === null) {
+                return $this->errorCambio($url, 'Revisa el servicio y el importe adicional.');
+            }
+
+            $impacto = round($monto + $extra, 2);
+            if ($impacto === 0.0) {
+                return $this->errorCambio($url, 'El impacto del servicio adicional no puede ser cero.');
+            }
+
+            $detalle = [
+                'accion'                    => 'servicio_adicional',
+                'servicio_id'               => $servicioId,
+                'servicio'                  => $servicio['nombre_item'],
+                'monto_servicio'            => $monto,
+                'ajuste_extra'              => $extra,
+                'precio_referencia_interno' => round((float) $servicio['precio_interno'], 2),
+            ];
         }
 
-        return redirect()->to($urlContrato)->with('mensaje', $mensaje);
+        $db->transBegin();
+        try {
+            if ($nuevoAlumno !== null) {
+                if (! $db->table('alumnos')->insert($nuevoAlumno)) {
+                    throw new \RuntimeException('No se pudo crear el alumno.');
+                }
+                $alumnoId = (int) $db->insertID();
+                $detalle['alumno_id'] = $alumnoId;
+            }
+
+            if ($actualizarAlumno !== []) {
+                if (! $db->table('alumnos')
+                    ->where('id', $alumnoId)
+                    ->where('contrato_id', $id)
+                    ->update($actualizarAlumno)) {
+                    throw new \RuntimeException('No se pudo actualizar el alumno.');
+                }
+            }
+
+            $codigo = DocumentoCodigo::siguiente(DocumentoCodigo::ADE);
+            $insertado = $db->table('contrato_ajustes')->insert([
+                'codigo'             => $codigo,
+                'contrato_id'        => $id,
+                'tipo'               => $tipo,
+                'motivo'             => $motivo,
+                'detalle_json'       => json_encode($detalle, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'impacto_financiero' => $impacto,
+                'creado_por'         => (int) session()->get('id_usuario'),
+                'creado_en'          => date('Y-m-d H:i:s'),
+            ]);
+            if (! $insertado) {
+                throw new \RuntimeException('No se pudo guardar el ajuste.');
+            }
+            $ajusteId = (int) $db->insertID();
+
+            if ($detalleAlumno !== null) {
+                $detalleAlumno['ajuste_id'] = $ajusteId;
+                if (! $db->table('ajuste_alumnos')->insert($detalleAlumno)) {
+                    throw new \RuntimeException('No se pudo guardar el detalle del alumno.');
+                }
+
+                // Anti-doble conteo: la cabecera impacta el saldo; el detalle solo audita.
+                $suma = $db->table('ajuste_alumnos')
+                    ->selectSum('delta', 'total')
+                    ->where('ajuste_id', $ajusteId)
+                    ->get()
+                    ->getRowArray();
+                if (round((float) ($suma['total'] ?? 0), 2) !== $impacto) {
+                    throw new \RuntimeException('El detalle del alumno no coincide con la cabecera.');
+                }
+            }
+
+            $db->table('eventos_comerciales')->insert([
+                'cotizacion_id' => null,
+                'contrato_id'   => $id,
+                'tipo'          => 'adenda_creada',
+                'detalle'       => json_encode([
+                    'codigo'  => $codigo,
+                    'tipo'    => $tipo,
+                    'impacto' => $impacto,
+                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'usuario_id'    => (int) session()->get('id_usuario'),
+                'creado_en'     => date('Y-m-d H:i:s'),
+            ]);
+
+            $this->recalcularSaldoContrato($db, $id);
+
+            if ($db->transStatus() === false) {
+                throw new \RuntimeException('La transacción del cambio falló.');
+            }
+            $db->transCommit();
+        } catch (Throwable $exception) {
+            $db->transRollback();
+            log_message('error', 'Failed to register contract change #' . $id . ': ' . $exception->getMessage());
+
+            return $this->errorCambio($url, 'No se pudo registrar el cambio.');
+        }
+
+        return redirect()->to($url)->with('mensaje', 'Cambio ' . $codigo . ' registrado. El documento original no se modificó.');
     }
 
-    public function eliminarAlumno(int $id, int $alumnoId)
+    public function actualizarAlumno(int $id, int $alumnoId)
     {
-        $urlContrato = base_url('admin/contratos/' . $id);
+        $url = base_url('admin/contratos/' . $id);
 
         if (! AdminAccess::can('contratos.editar')) {
-            return redirect()->to($urlContrato)->with('error', 'No tienes permiso para editar alumnos.');
+            return redirect()->to($url)->with('error', 'No tienes permiso para editar alumnos.');
         }
 
         $db = Database::connect();
@@ -431,132 +512,103 @@ class ContratoController extends BaseController
 
         $alumno = $this->alumnoDelContrato($db, $id, $alumnoId);
         if ($alumno === null) {
-            return redirect()->to($urlContrato)->with('error', 'El alumno no pertenece a este contrato.');
+            return redirect()->to($url)->with('error', 'El alumno no pertenece a este contrato.');
         }
 
-        $tieneExcepciones = $db->table('ajuste_alumnos')
-            ->where('alumno_id', $alumnoId)
-            ->countAllResults() > 0;
+        $nombre = $this->postString('nombre_completo');
+        $numero = $this->enteroOpcional('numero_lista', 1, 9999);
+        $registro = $this->postString('tipo_registro');
+        $observaciones = $this->postString('observaciones');
 
-        if ($tieneExcepciones) {
-            return redirect()->to($urlContrato)->with('error', 'El alumno tiene excepciones registradas. Cámbialo a Retirado para conservar el historial.');
+        if (mb_strlen($nombre) < 2
+            || mb_strlen($nombre) > 150
+            || $numero === false
+            || ! in_array($registro, ['Regular', 'Incorporado'], true)
+            || mb_strlen($observaciones) > 255) {
+            return $this->errorCambio($url, 'Revisa los datos del alumno.');
         }
 
-        $db->table('alumnos')->where('id', $alumnoId)->where('contrato_id', $id)->delete();
+        $db->table('alumnos')
+            ->where('id', $alumnoId)
+            ->where('contrato_id', $id)
+            ->update([
+                'nombre_completo'   => $nombre,
+                'numero_lista'      => $numero,
+                'tipo_registro'     => $registro,
+                'incluir_en_cuadro' => $this->request->getPost('incluir_en_cuadro') ? 1 : 0,
+                'observaciones'     => $observaciones !== '' ? $observaciones : null,
+            ]);
 
-        return redirect()->to($urlContrato)->with('mensaje', 'Alumno eliminado del padrón.');
+        return redirect()->to($url)->with('mensaje', 'Datos base del alumno actualizados. El precio y el saldo no cambiaron.');
     }
 
-    public function crearExcepcionAlumno(int $id, int $alumnoId)
+    private function montoPost(string $campo, bool $opcional = false): ?float
     {
-        $urlContrato = base_url('admin/contratos/' . $id);
-
-        if (! AdminAccess::can('contratos.editar')) {
-            return redirect()->to($urlContrato)->with('error', 'No tienes permiso para registrar excepciones.');
+        $raw = $this->request->getPost($campo);
+        if ($opcional && ($raw === null || $raw === '')) {
+            return 0.0;
+        }
+        if (is_string($raw)) {
+            $raw = str_replace(',', '.', trim($raw));
+        }
+        if (! is_numeric($raw)) {
+            return null;
         }
 
-        $db = Database::connect();
-        $contrato = $db->table('contratos')->where('id', $id)->get()->getRowArray();
-        if ($contrato === null) {
-            return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
+        $monto = round((float) $raw, 2);
+
+        return abs($monto) <= 99999999.99 ? $monto : null;
+    }
+
+    private function enteroOpcional(string $campo, int $min, int $max)
+    {
+        $raw = $this->request->getPost($campo);
+        if ($raw === null || $raw === '') {
+            return null;
         }
 
-        $alumno = $this->alumnoDelContrato($db, $id, $alumnoId);
-        if ($alumno === null) {
-            return redirect()->to($urlContrato)->with('error', 'El alumno no pertenece a este contrato.');
-        }
+        $valor = filter_var($raw, FILTER_VALIDATE_INT);
 
-        $motivo = $this->postString('motivo');
-        $precioRaw = $this->request->getPost('precio_nuevo');
+        return $valor === false || $valor < $min || $valor > $max ? false : $valor;
+    }
 
-        if (mb_strlen($motivo) < 5 || mb_strlen($motivo) > 500 || ! is_numeric($precioRaw)) {
-            return redirect()->to($urlContrato)->withInput()->with('error', 'Revisa el motivo y el precio de la excepción.');
-        }
+    private function errorCambio(string $url, string $mensaje)
+    {
+        return redirect()->to($url)->withInput()->with('error', $mensaje);
+    }
 
-        $precioNuevo = round((float) $precioRaw, 2);
-        $precioAnterior = ($alumno['precio_aplicado'] === null || $alumno['precio_aplicado'] === '')
-            ? $this->precioBaseContrato($contrato)
-            : round((float) $alumno['precio_aplicado'], 2);
-        $delta = round($precioNuevo - $precioAnterior, 2);
+    private function personaVigente(array $contrato, array $ajustes): array
+    {
+        $vigente = [
+            'persona_encargada' => (string) ($contrato['persona_encargada'] ?? ''),
+            'telefono_contacto' => (string) ($contrato['telefono_contacto'] ?? ''),
+        ];
 
-        if ($precioNuevo < 0 || $precioNuevo > 99999999.99 || $delta === 0.0) {
-            return redirect()->to($urlContrato)->withInput()->with('error', 'El precio debe ser distinto del actual y estar entre 0 y 99999999.99.');
-        }
+        $cambios = array_values(array_filter(
+            $ajustes,
+            static fn ($ajuste) => ($ajuste['tipo'] ?? '') === 'persona'
+        ));
+        usort($cambios, static function ($a, $b) {
+            return [
+                (string) ($a['creado_en'] ?? ''),
+                (int) ($a['id'] ?? 0),
+            ] <=> [
+                (string) ($b['creado_en'] ?? ''),
+                (int) ($b['id'] ?? 0),
+            ];
+        });
 
-        $db->transBegin();
-        try {
-            $codigo = DocumentoCodigo::siguiente(DocumentoCodigo::ADE);
-
-            $insertado = $db->table('contrato_ajustes')->insert([
-                'codigo'             => $codigo,
-                'contrato_id'        => $id,
-                'tipo'               => 'alumno_excepcion',
-                'motivo'             => $motivo,
-                'detalle_json'       => json_encode([
-                    'alumno_id' => $alumnoId,
-                    'alumno'    => $alumno['nombre_completo'],
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'impacto_financiero' => $delta,
-                'creado_por'         => (int) session()->get('id_usuario'),
-                'creado_en'          => date('Y-m-d H:i:s'),
-            ]);
-            if (! $insertado) {
-                throw new \RuntimeException('The student exception header could not be saved.');
-            }
-            $ajusteId = (int) $db->insertID();
-
-            $detalleInsertado = $db->table('ajuste_alumnos')->insert([
-                'ajuste_id'       => $ajusteId,
-                'alumno_id'       => $alumnoId,
-                'precio_anterior' => $precioAnterior,
-                'precio_nuevo'    => $precioNuevo,
-                'delta'           => $delta,
-            ]);
-            if (! $detalleInsertado) {
-                throw new \RuntimeException('The student exception detail could not be saved.');
+        foreach ($cambios as $ajuste) {
+            $detalle = json_decode((string) ($ajuste['detalle_json'] ?? ''), true);
+            if (! is_array($detalle)) {
+                continue;
             }
 
-            // Anti-doble conteo: cabecera y detalle deben coincidir.
-            // Solo la cabecera entra al saldo; el detalle nunca se suma aparte.
-            $sumaDetalle = $db->table('ajuste_alumnos')
-                ->selectSum('delta', 'total')
-                ->where('ajuste_id', $ajusteId)
-                ->get()
-                ->getRowArray();
-            if (round((float) ($sumaDetalle['total'] ?? 0), 2) !== $delta) {
-                throw new \RuntimeException('The student exception detail does not match the header impact.');
-            }
-
-            $this->recalcularPrecioAlumno($db, $contrato, $alumnoId);
-
-            $db->table('eventos_comerciales')->insert([
-                'cotizacion_id' => null,
-                'contrato_id'   => $id,
-                'tipo'          => 'adenda_creada',
-                'detalle'       => json_encode([
-                    'codigo'    => $codigo,
-                    'tipo'      => 'alumno_excepcion',
-                    'alumno_id' => $alumnoId,
-                    'impacto'   => $delta,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'usuario_id'    => (int) session()->get('id_usuario'),
-                'creado_en'     => date('Y-m-d H:i:s'),
-            ]);
-
-            $this->recalcularSaldoContrato($db, $id);
-
-            if ($db->transStatus() === false) {
-                throw new \RuntimeException('The student exception transaction failed.');
-            }
-            $db->transCommit();
-        } catch (Throwable $exception) {
-            $db->transRollback();
-            log_message('error', 'Failed to create a student exception for contract #' . $id . ', student #' . $alumnoId . ': ' . $exception->getMessage());
-
-            return redirect()->to($urlContrato)->withInput()->with('error', 'No se pudo registrar la excepción.');
+            $vigente['persona_encargada'] = (string) ($detalle['persona_nueva'] ?? $vigente['persona_encargada']);
+            $vigente['telefono_contacto'] = (string) ($detalle['telefono_nuevo'] ?? $vigente['telefono_contacto']);
         }
 
-        return redirect()->to($urlContrato)->with('mensaje', 'Excepción registrada para ' . $alumno['nombre_completo'] . '.');
+        return $vigente;
     }
 
     private function alumnoDelContrato($db, int $contratoId, int $alumnoId): ?array
@@ -695,6 +747,7 @@ class ContratoController extends BaseController
             $montoVigente += (float) ($ajuste['impacto_financiero'] ?? 0);
         }
         $saldoVigente = round($montoVigente - (float) ($contrato['monto_pagado'] ?? 0), 2);
+        $personaVigente = $this->personaVigente($contrato, $ajustes);
 
         $precioBaseAlumno = $this->precioBaseContrato($contrato);
         $alumnos = $db->table('alumnos')
@@ -703,17 +756,12 @@ class ContratoController extends BaseController
             ->get()
             ->getResultArray();
         $excepciones = $this->excepcionesPorAlumno($db, $id);
-        $alumnosConExcepcion = [];
 
-        foreach ($alumnos as $alumno) {
-            $delta = $excepciones[(int) $alumno['id']] ?? 0.0;
-            if ($delta === 0.0) {
-                continue;
-            }
-            $alumno['excepcion_delta'] = $delta;
+        foreach ($alumnos as &$alumno) {
+            $alumno['excepcion_delta'] = $excepciones[(int) $alumno['id']] ?? 0.0;
             $alumno['precio_aplicado'] = (float) ($alumno['precio_aplicado'] ?? $precioBaseAlumno);
-            $alumnosConExcepcion[] = $alumno;
         }
+        unset($alumno);
 
         $options = new Options();
         $options->set('isRemoteEnabled', false);
@@ -721,7 +769,8 @@ class ContratoController extends BaseController
         $pdf->loadHtml(view('admin/contratos/pdf', [
             'contrato' => $contrato,
             'ajustes' => $ajustes,
-            'alumnos' => $alumnosConExcepcion,
+            'alumnos' => $alumnos,
+            'personaVigente' => $personaVigente,
             'montoVigente' => $montoVigente,
             'saldoVigente' => $saldoVigente,
         ]), 'UTF-8');

@@ -29,23 +29,12 @@
     <dl class="quote-details contract-details">
         <div><dt>Institución</dt><dd><?= esc($contrato['nombre_colegio'] ?? 'Sin especificar') ?></dd></div>
         <div><dt>Promoción / sección</dt><dd><?= esc($contrato['nombre_seccion'] ?? 'Sin especificar') ?></dd></div>
-        <div><dt>Persona encargada</dt><dd><?= esc($contrato['persona_encargada'] ?? 'Sin especificar') ?></dd></div>
-        <div><dt>Teléfono / WhatsApp</dt><dd><?= esc($contrato['telefono_contacto'] ?? 'Sin especificar') ?></dd></div>
+        <div><dt>Persona encargada original</dt><dd><?= esc($contrato['persona_encargada'] ?? 'Sin especificar') ?></dd></div>
+        <div><dt>Teléfono / WhatsApp original</dt><dd><?= esc($contrato['telefono_contacto'] ?? 'Sin especificar') ?></dd></div>
         <div><dt>Nivel / aula</dt><dd><?= esc(trim(($contrato['nivel'] ?? '') . ' ' . ($contrato['aula'] ?? '')) ?: 'Sin especificar') ?></dd></div>
         <div><dt>Código</dt><dd><?= esc($codigoContrato) ?></dd></div>
         <div><dt>Alumnos iniciales</dt><dd><?= esc($contrato['cant_alumnos_inicial'] ?? 0) ?></dd></div>
         <div><dt>Monto original</dt><dd>S/ <?= number_format((float) ($contrato['monto_total'] ?? 0), 2) ?></dd></div>
-        <div><dt>Monto vigente</dt><dd><strong>S/ <?= number_format((float) ($montoVigente ?? $contrato['monto_total'] ?? 0), 2) ?></strong></dd></div>
-        <div>
-            <dt>Saldo vigente</dt>
-            <dd>
-                <?php if (($saldoVigente ?? 0) < 0): ?>
-                    <strong>S/ <?= number_format(abs((float) $saldoVigente), 2) ?> a favor</strong>
-                <?php else: ?>
-                    <strong>S/ <?= number_format((float) ($saldoVigente ?? 0), 2) ?></strong>
-                <?php endif; ?>
-            </dd>
-        </div>
     </dl>
     <?php if (! empty($contrato['observaciones'])): ?><p><strong>Observaciones:</strong> <?= nl2br(esc($contrato['observaciones'])) ?></p><?php endif; ?>
     <h3>Servicios originales</h3>
@@ -59,6 +48,31 @@
     <h3>Cuadros originales</h3>
     <?php if ($contrato['cuadros'] === []): ?><p>Sin cuadros registrados.</p><?php endif; ?>
     <?php foreach ($contrato['cuadros'] as $cuadro): ?><p><?= esc($cuadro['detalle'] ?? '') ?> · Cantidad: <?= esc($cuadro['cantidad'] ?? 0) ?></p><?php endforeach; ?>
+</section>
+
+<section class="panel contract-panel">
+    <h2>Datos vigentes</h2>
+    <?php $saldoActual = (float) ($saldoVigente ?? 0); ?>
+    <dl class="quote-details contract-details">
+        <div><dt>Persona encargada vigente</dt><dd><?= esc(($personaVigente['persona_encargada'] ?? '') ?: 'Sin especificar') ?></dd></div>
+        <div><dt>Teléfono / WhatsApp vigente</dt><dd><?= esc(($personaVigente['telefono_contacto'] ?? '') ?: 'Sin especificar') ?></dd></div>
+        <div><dt>Monto original</dt><dd>S/ <?= number_format((float) ($contrato['monto_total'] ?? 0), 2) ?></dd></div>
+        <div><dt>Monto vigente</dt><dd><strong>S/ <?= number_format((float) ($montoVigente ?? $contrato['monto_total'] ?? 0), 2) ?></strong></dd></div>
+        <div><dt>Monto pagado</dt><dd>S/ <?= number_format((float) ($contrato['monto_pagado'] ?? 0), 2) ?></dd></div>
+        <div>
+            <dt>Saldo vigente</dt>
+            <dd>
+                <?php if ($saldoActual < 0): ?>
+                    <strong>S/ <?= number_format(abs($saldoActual), 2) ?> a favor (crédito)</strong>
+                <?php elseif ($saldoActual === 0.0): ?>
+                    <strong>S/ 0.00 · sin saldo pendiente</strong>
+                <?php else: ?>
+                    <strong>S/ <?= number_format($saldoActual, 2) ?></strong>
+                <?php endif; ?>
+            </dd>
+        </div>
+    </dl>
+    <small>Monto vigente = monto original + suma de ajustes. El saldo no vuelve a sumar el detalle por alumno.</small>
 </section>
 
 <?php
@@ -122,10 +136,13 @@ $totalEtapas = count($etapas);
     <?php else: ?>
         <?php
         $etiquetasTipo = [
-            'alumnos'          => 'Alumnos',
-            'servicio'         => 'Servicio',
-            'recargo'          => 'Recargo',
-            'alumno_excepcion' => 'Excepción por alumno',
+            'alumno_alta'      => 'Alta de alumno',
+            'alumno_retiro'    => 'Retiro de alumno',
+            'alumno_excepcion' => 'Excepción de monto',
+            'persona'          => 'Persona encargada',
+            'servicio'         => 'Servicio adicional',
+            'alumnos'          => 'Alumnos (anterior)',
+            'recargo'          => 'Recargo (anterior)',
         ];
         ?>
         <div class="table-wrap">
@@ -140,11 +157,21 @@ $totalEtapas = count($etapas);
                             <td><?= esc($etiquetasTipo[$ajuste['tipo']] ?? ucfirst((string) $ajuste['tipo'])) ?></td>
                             <td><?= esc($ajuste['motivo']) ?></td>
                             <td>
-                                <?php if (is_array($detalle) && $ajuste['tipo'] === 'alumno_excepcion'): ?>
-                                    Alumno: <?= esc($detalle['alumno'] ?? '') ?>
+                                <?php if (is_array($detalle) && $ajuste['tipo'] === 'alumno_alta'): ?>
+                                    <?= esc($detalle['alumno'] ?? '') ?> · alta por S/ <?= number_format((float) ($detalle['monto'] ?? 0), 2) ?>
+                                <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'alumno_retiro'): ?>
+                                    <?= esc($detalle['alumno'] ?? '') ?> · descuento S/ <?= number_format((float) ($detalle['monto_descontado'] ?? 0), 2) ?>
+                                <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'alumno_excepcion'): ?>
+                                    <?= esc($detalle['alumno'] ?? '') ?> · S/ <?= number_format((float) ($detalle['precio_anterior'] ?? 0), 2) ?>
+                                    → S/ <?= number_format((float) ($detalle['precio_nuevo'] ?? 0), 2) ?>
+                                <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'persona'): ?>
+                                    <?= esc($detalle['persona_nueva'] ?? '') ?> · <?= esc($detalle['telefono_nuevo'] ?? '') ?>
+                                <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'servicio' && ! isset($detalle['cantidad'])): ?>
+                                    <?= esc($detalle['servicio'] ?? '') ?> · S/ <?= number_format((float) ($detalle['monto_servicio'] ?? 0), 2) ?>
+                                    + ajuste S/ <?= number_format((float) ($detalle['ajuste_extra'] ?? 0), 2) ?>
                                 <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'alumnos'): ?>
                                     Variación: <?= esc($detalle['cantidad_alumnos_delta'] ?? 0) ?> alumnos
-                                <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'servicio'): ?>
+                                <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'servicio' && isset($detalle['cantidad'])): ?>
                                     <?= esc(ucfirst($detalle['accion'] ?? '')) ?> <?= esc($detalle['servicio'] ?? '') ?> · <?= esc($detalle['cantidad'] ?? 0) ?> × S/ <?= number_format((float) ($detalle['precio_unitario'] ?? 0), 2) ?>
                                 <?php elseif (is_array($detalle)): ?>
                                     <?= esc($detalle['concepto'] ?? '') ?>
@@ -159,57 +186,100 @@ $totalEtapas = count($etapas);
     <?php endif; ?>
 
     <?php if ($puedeCrearAjustes): ?>
-        <?php
-        $tipoOld = old('tipo');
-        $tipoSeleccionado = is_string($tipoOld) && in_array($tipoOld, ['alumnos', 'servicio', 'recargo'], true) ? $tipoOld : 'alumnos';
-        ?>
-        <form class="quote-form contract-adjustment-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/ajustes') ?>" method="post">
+        <form id="cambio-form" class="quote-form contract-adjustment-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/cambios') ?>" method="post">
             <?= csrf_field() ?>
-            <h3>Registrar nueva adenda</h3>
+            <h3>Registrar cambio posterior</h3>
+            <p class="hint">Un solo flujo para alumno, persona encargada y servicio adicional. No modifica el documento original.</p>
             <div class="form-grid">
-                <label class="form-field">Tipo de ajuste
-                    <select id="adjustment-type" name="tipo" required>
-                        <option value="alumnos" <?= $tipoSeleccionado === 'alumnos' ? 'selected' : '' ?>>Cambio en cantidad de alumnos</option>
-                        <option value="servicio" <?= $tipoSeleccionado === 'servicio' ? 'selected' : '' ?>>Agregar o retirar servicio</option>
-                        <option value="recargo" <?= $tipoSeleccionado === 'recargo' ? 'selected' : '' ?>>Recargo</option>
+                <label class="form-field">Tipo de cambio
+                    <select id="cambio-tipo" name="tipo_cambio" required>
+                        <option value="alumno_alta">Alumno: alta</option>
+                        <option value="alumno_retiro">Alumno: retiro</option>
+                        <option value="alumno_excepcion">Alumno: excepción de monto</option>
+                        <option value="persona">Persona encargada</option>
+                        <option value="servicio">Servicio adicional</option>
                     </select>
                 </label>
+
                 <label class="form-field full">Motivo
                     <input name="motivo" minlength="5" maxlength="500" value="<?= esc(old('motivo')) ?>" required>
                 </label>
-                <div class="adjustment-fields" data-adjustment="alumnos" <?= $tipoSeleccionado === 'alumnos' ? '' : 'hidden' ?>>
-                    <label class="form-field">Variación de alumnos (+ / -)
-                        <input class="compact-number" name="cantidad_delta" type="number" min="-10000" max="10000" step="1" onfocus="this.select()" value="<?= esc(old('cantidad_delta')) ?>">
+
+                <div class="adjustment-fields" data-cambio="alumno_alta">
+                    <label class="form-field">Nombre completo
+                        <input name="nombre_completo" maxlength="150" value="<?= esc(old('nombre_completo')) ?>">
                     </label>
-                </div>
-                <div class="adjustment-fields" data-adjustment="servicio" <?= $tipoSeleccionado === 'servicio' ? '' : 'hidden' ?>>
-                    <label class="form-field">Acción
-                        <select name="accion_servicio">
-                            <option value="agregar" <?= old('accion_servicio') === 'retirar' ? '' : 'selected' ?>>Agregar</option>
-                            <option value="retirar" <?= old('accion_servicio') === 'retirar' ? 'selected' : '' ?>>Retirar</option>
+                    <label class="form-field">N° de lista
+                        <input class="compact-number" name="numero_lista" type="number" min="1" max="9999" value="<?= esc(old('numero_lista')) ?>">
+                    </label>
+                    <label class="form-field">Tipo
+                        <select name="tipo_registro">
+                            <option value="Regular">Regular</option>
+                            <option value="Incorporado">Incorporado</option>
                         </select>
                     </label>
-                    <label class="form-field">Servicio
-                        <input name="servicio_nombre" maxlength="120" value="<?= esc(old('servicio_nombre')) ?>">
+                    <label class="form-field">Monto base de alta (S/)
+                        <input id="monto-alta" class="compact-number money-number" name="monto_alta" type="number" min="0" max="99999999.99" step="0.01" onfocus="this.select()" value="<?= esc(old('monto_alta', number_format((float) $precioBaseAlumno, 2, '.', ''))) ?>">
                     </label>
-                    <label class="form-field">Cantidad
-                        <input class="compact-number" name="servicio_cantidad" type="number" min="1" max="10000" step="1" onfocus="this.select()" value="<?= esc(old('servicio_cantidad') ?: '1') ?>">
+                    <label class="form-field full student-check">
+                        <input type="checkbox" name="incluir_en_cuadro" value="1" checked> Incluir en cuadro
                     </label>
-                    <label class="form-field">Precio unitario (S/)
-                        <input class="compact-number money-number" name="servicio_precio" type="number" min="0" max="99999999.99" step="0.01" onfocus="this.select()" value="<?= esc(old('servicio_precio')) ?>">
-                    </label>
-                </div>
-                <div class="adjustment-fields" data-adjustment="recargo" <?= $tipoSeleccionado === 'recargo' ? '' : 'hidden' ?>>
-                    <label class="form-field">Concepto
-                        <input name="concepto_recargo" maxlength="150" value="<?= esc(old('concepto_recargo')) ?>">
+                    <label class="form-field full">Observaciones
+                        <input name="observaciones" maxlength="255" value="<?= esc(old('observaciones')) ?>">
                     </label>
                 </div>
-                <label class="form-field">Impacto financiero (S/)
-                    <input id="adjustment-impact" class="compact-number money-number" name="impacto_financiero" type="number" min="-99999999.99" max="99999999.99" step="0.01" onfocus="this.select()" value="<?= esc(old('impacto_financiero', '0.00')) ?>" required>
-                    <small id="adjustment-impact-help">Importe de la adenda; los servicios se calculan automáticamente y al retirarlos se restan.</small>
-                </label>
+
+                <div class="adjustment-fields" data-cambio="alumno_retiro alumno_excepcion">
+                    <label class="form-field">Alumno
+                        <select id="cambio-alumno" name="alumno_id">
+                            <option value="">Selecciona</option>
+                            <?php foreach ($alumnos as $alumno): ?>
+                                <?php if (($alumno['estado'] ?? '') === 'Retirado') { continue; } ?>
+                                <option value="<?= (int) $alumno['id'] ?>" data-precio="<?= number_format((float) ($alumno['precio_aplicado'] ?? $precioBaseAlumno), 2, '.', '') ?>">
+                                    <?= esc($alumno['nombre_completo']) ?> · S/ <?= number_format((float) ($alumno['precio_aplicado'] ?? $precioBaseAlumno), 2) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label class="form-field"><span id="monto-alumno-label">Monto exacto a descontar (S/)</span>
+                        <input id="monto-alumno" class="compact-number money-number" name="monto_alumno" type="number" min="0" max="99999999.99" step="0.01" onfocus="this.select()">
+                    </label>
+                </div>
+
+                <div class="adjustment-fields" data-cambio="persona">
+                    <label class="form-field">Persona encargada vigente
+                        <input name="persona_encargada" maxlength="150" value="<?= esc(old('persona_encargada', $personaVigente['persona_encargada'] ?? '')) ?>">
+                    </label>
+                    <label class="form-field">Teléfono / WhatsApp vigente
+                        <input name="telefono_contacto" type="tel" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" value="<?= esc(old('telefono_contacto', $personaVigente['telefono_contacto'] ?? '')) ?>">
+                    </label>
+                    <small class="hint full">Este cambio actualiza los datos vigentes con impacto S/ 0.00. El documento original conserva la persona y teléfono originales.</small>
+                </div>
+
+                <div class="adjustment-fields" data-cambio="servicio">
+                    <label class="form-field full">Servicio del catálogo
+                        <select id="cambio-servicio" name="servicio_id">
+                            <option value="">Selecciona</option>
+                            <?php foreach ($serviciosCatalogo as $servicio): ?>
+                                <option value="<?= (int) $servicio['id'] ?>" data-referencia="<?= number_format((float) $servicio['precio_interno'], 2, '.', '') ?>">
+                                    <?= esc($servicio['nombre_item']) ?> · ref. S/ <?= number_format((float) $servicio['precio_interno'], 2) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label class="form-field">Importe del servicio (S/)
+                        <input class="compact-number money-number" name="monto_servicio" type="number" min="0" max="99999999.99" step="0.01" value="0.00" onfocus="this.select()">
+                        <small class="hint">Monto total del ajuste. No se multiplica por la cantidad de alumnos.</small>
+                    </label>
+                    <label class="form-field">Cobro extra / ajuste de último momento (S/)
+                        <input class="compact-number money-number" name="ajuste_extra" type="number" min="-99999999.99" max="99999999.99" step="0.01" value="0.00" onfocus="this.select()">
+                        <small class="hint">Se suma o resta al importe anterior. Tampoco se multiplica por alumnos.</small>
+                    </label>
+                </div>
+
+                <p class="form-field full" id="cambio-impacto"><strong>Impacto financiero: S/ 0.00</strong></p>
             </div>
-            <button class="button primary" type="submit">Registrar adenda</button>
+            <button class="button primary" type="submit">Registrar cambio</button>
         </form>
     <?php endif; ?>
 </section>
@@ -245,7 +315,7 @@ $totalEtapas = count($etapas);
                         <td>
                             <?php if ($puedeEditarEtapas): ?>
                                 <details class="student-editor">
-                                    <summary>Editar / excepción</summary>
+                                    <summary>Editar datos</summary>
 
                                     <form class="student-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/alumnos/' . $alumno['id']) ?>" method="post">
                                         <?= csrf_field() ?>
@@ -255,30 +325,15 @@ $totalEtapas = count($etapas);
                                             <option value="Regular" <?= $alumno['tipo_registro'] === 'Regular' ? 'selected' : '' ?>>Regular</option>
                                             <option value="Incorporado" <?= $alumno['tipo_registro'] === 'Incorporado' ? 'selected' : '' ?>>Incorporado</option>
                                         </select>
-                                        <select name="estado">
-                                            <option value="Activo" <?= $alumno['estado'] === 'Activo' ? 'selected' : '' ?>>Activo</option>
-                                            <option value="Retirado" <?= $alumno['estado'] === 'Retirado' ? 'selected' : '' ?>>Retirado</option>
-                                        </select>
                                         <input name="observaciones" maxlength="255" value="<?= esc($alumno['observaciones'] ?? '') ?>" placeholder="Observaciones">
                                         <label class="student-check"><input type="checkbox" name="incluir_en_cuadro" value="1" <?= (int) $alumno['incluir_en_cuadro'] === 1 ? 'checked' : '' ?>> Incluir en cuadro</label>
                                         <button class="button secondary compact" type="submit">Guardar datos</button>
                                     </form>
 
-                                    <form class="student-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/alumnos/' . $alumno['id'] . '/excepcion') ?>" method="post">
-                                        <?= csrf_field() ?>
-                                        <input class="compact-number money-number" name="precio_nuevo" type="number" min="0" max="99999999.99" step="0.01" value="<?= esc(number_format($precioAplicado, 2, '.', '')) ?>" required>
-                                        <input name="motivo" minlength="5" maxlength="500" placeholder="Motivo de la excepción" required>
-                                        <button class="button primary compact" type="submit">Aplicar excepción</button>
-                                    </form>
-
-                                    <?php if ($excepcion === 0.0): ?>
-                                        <form class="student-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/alumnos/' . $alumno['id'] . '/eliminar') ?>" method="post" onsubmit="return confirm('¿Eliminar este alumno del padrón?')">
-                                            <?= csrf_field() ?>
-                                            <button class="button danger compact" type="submit">Eliminar</button>
-                                        </form>
-                                    <?php else: ?>
-                                        <small class="hint">Con excepciones registradas solo puede marcarse como Retirado.</small>
-                                    <?php endif; ?>
+                                    <small class="hint">
+                                        Altas, retiros y excepciones se registran arriba en “Registrar cambio posterior”.
+                                        El precio no se edita aquí.
+                                    </small>
                                 </details>
                             <?php endif; ?>
                         </td>
@@ -289,58 +344,100 @@ $totalEtapas = count($etapas);
         </div>
     <?php endif; ?>
 
-    <?php if ($puedeEditarEtapas): ?>
-        <form class="quote-form contract-adjustment-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/alumnos') ?>" method="post">
-            <?= csrf_field() ?>
-            <h3>Agregar alumno</h3>
-            <div class="form-grid">
-                <label class="form-field">Nombre completo <input name="nombre_completo" maxlength="150" required></label>
-                <label class="form-field">N° de lista <input class="compact-number" name="numero_lista" type="number" min="1" max="9999"></label>
-                <label class="form-field">Tipo
-                    <select name="tipo_registro"><option value="Regular">Regular</option><option value="Incorporado">Incorporado</option></select>
-                </label>
-                <label class="form-field">Estado
-                    <select name="estado"><option value="Activo">Activo</option><option value="Retirado">Retirado</option></select>
-                </label>
-                <label class="form-field full">Observaciones <input name="observaciones" maxlength="255"></label>
-                <label class="form-field full student-check"><input type="checkbox" name="incluir_en_cuadro" value="1" checked> Incluir en cuadro</label>
-            </div>
-            <button class="button primary" type="submit">Agregar alumno</button>
-            <small class="hint">Se agrega con el precio base. Para un precio distinto usa “Editar / excepción”.</small>
-        </form>
-    <?php endif; ?>
 </section>
 <script>
 (() => {
-    const type = document.getElementById('adjustment-type');
-    if (!type) return;
-    const impact = document.getElementById('adjustment-impact');
-    const serviceAction = document.querySelector('[name="accion_servicio"]');
-    const serviceQuantity = document.querySelector('[name="servicio_cantidad"]');
-    const servicePrice = document.querySelector('[name="servicio_precio"]');
-    const updateImpact = () => {
-        const isService = type.value === 'servicio';
-        impact.readOnly = isService;
-        if (isService) {
-            const amount = (Number(serviceQuantity.value) || 0) * (Number(servicePrice.value) || 0);
-            impact.value = (serviceAction.value === 'retirar' ? -amount : amount).toFixed(2);
-        }
+    const tipo = document.getElementById('cambio-tipo');
+    if (!tipo) return;
+
+    const alumno = document.getElementById('cambio-alumno');
+    const montoAlumno = document.getElementById('monto-alumno');
+    const montoAlta = document.getElementById('monto-alta');
+    const servicio = document.getElementById('cambio-servicio');
+    const montoServicio = document.querySelector('[name="monto_servicio"]');
+    const extra = document.querySelector('[name="ajuste_extra"]');
+    const salida = document.getElementById('cambio-impacto');
+    const labelAlumno = document.getElementById('monto-alumno-label');
+    const requeridos = {
+        alumno_alta: ['nombre_completo', 'tipo_registro', 'monto_alta'],
+        alumno_retiro: ['alumno_id', 'monto_alumno'],
+        alumno_excepcion: ['alumno_id', 'monto_alumno'],
+        persona: ['persona_encargada', 'telefono_contacto'],
+        servicio: ['servicio_id', 'monto_servicio'],
     };
-    const showFields = () => {
-        document.querySelectorAll('.adjustment-fields').forEach((group) => {
-            const active = group.dataset.adjustment === type.value;
-            group.hidden = !active;
-            group.querySelectorAll('input, select').forEach((field) => {
-                field.disabled = !active;
-                field.required = active && ['cantidad_delta', 'servicio_nombre', 'servicio_cantidad', 'servicio_precio', 'concepto_recargo'].includes(field.name);
+
+    const precioSeleccionado = () => {
+        const opcion = alumno && alumno.selectedOptions[0];
+        const precio = opcion && opcion.dataset ? opcion.dataset.precio : '';
+        return precio === undefined || precio === '' ? '' : precio;
+    };
+
+    const setMontoAlumno = () => {
+        if (!alumno || !montoAlumno) return;
+        const aplica = tipo.value === 'alumno_retiro' || tipo.value === 'alumno_excepcion';
+        if (!aplica) return;
+        if (!alumno.value) {
+            const primera = Array.from(alumno.options).find((opcion) => opcion.value !== '');
+            if (primera) alumno.value = primera.value;
+        }
+        const precio = precioSeleccionado();
+        montoAlumno.value = precio === '' ? '0.00' : precio;
+    };
+
+    const sync = () => {
+        const activos = requeridos[tipo.value] || [];
+
+        document.querySelectorAll('[data-cambio]').forEach((grupo) => {
+            const activo = grupo.dataset.cambio.split(' ').includes(tipo.value);
+            grupo.hidden = !activo;
+            grupo.querySelectorAll('input, select').forEach((campo) => {
+                campo.disabled = !activo;
+                if (campo.type !== 'checkbox') {
+                    campo.required = activo && activos.includes(campo.name);
+                }
             });
         });
-        updateImpact();
+
+        if (labelAlumno) {
+            labelAlumno.textContent = tipo.value === 'alumno_retiro'
+                ? 'Monto exacto a descontar (S/)'
+                : 'Nuevo precio (S/)';
+        }
+
+        let impacto = 0;
+        if (tipo.value === 'alumno_alta') impacto = Number(montoAlta && montoAlta.value) || 0;
+        if (tipo.value === 'alumno_retiro') impacto = -(Number(montoAlumno && montoAlumno.value) || 0);
+        if (tipo.value === 'alumno_excepcion') {
+            impacto = (Number(montoAlumno && montoAlumno.value) || 0) - (Number(precioSeleccionado()) || 0);
+        }
+        if (tipo.value === 'servicio') {
+            impacto = (Number(montoServicio && montoServicio.value) || 0) + (Number(extra && extra.value) || 0);
+        }
+
+        if (salida) {
+            salida.innerHTML = '<strong>Impacto financiero: S/ ' + impacto.toFixed(2) + '</strong>';
+        }
     };
-    type.addEventListener('change', showFields);
-    [serviceAction, serviceQuantity, servicePrice].forEach((field) => field.addEventListener('input', updateImpact));
-    serviceAction.addEventListener('change', updateImpact);
-    showFields();
+
+    tipo.addEventListener('change', () => { setMontoAlumno(); sync(); });
+    if (alumno) alumno.addEventListener('change', () => { setMontoAlumno(); sync(); });
+    [montoAlta, montoAlumno, montoServicio, extra].forEach((campo) => {
+        if (campo) campo.addEventListener('input', sync);
+    });
+    if (servicio) {
+        servicio.addEventListener('change', () => {
+            const referencia = servicio.selectedOptions[0] && servicio.selectedOptions[0].dataset
+                ? servicio.selectedOptions[0].dataset.referencia
+                : '';
+            if (referencia && montoServicio && (!montoServicio.value || Number(montoServicio.value) === 0)) {
+                montoServicio.value = referencia;
+            }
+            sync();
+        });
+    }
+
+    setMontoAlumno();
+    sync();
 })();
 </script>
 <?= $this->endSection() ?>

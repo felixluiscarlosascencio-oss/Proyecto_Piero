@@ -54,10 +54,7 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->get('contratos', 'ContratoController::index');
     $routes->get('contratos/(:num)', 'ContratoController::editar/$1');
     $routes->get('contratos/(:num)/pdf', 'ContratoController::descargarPdf/$1');
-    $routes->post('contratos/(:num)/ajustes', 'ContratoController::crearAjuste/$1');
+    $routes->post('contratos/(:num)/cambios', 'ContratoController::registrarCambio/$1');
     $routes->post('contratos/(:num)/etapas', 'ContratoController::actualizarEtapa/$1');
-    $routes->post('contratos/(:num)/alumnos', 'ContratoController::guardarAlumno/$1');
-    $routes->post('contratos/(:num)/alumnos/(:num)', 'ContratoController::guardarAlumno/$1/$2');
-    $routes->post('contratos/(:num)/alumnos/(:num)/eliminar', 'ContratoController::eliminarAlumno/$1/$2');
-    $routes->post('contratos/(:num)/alumnos/(:num)/excepcion', 'ContratoController::crearExcepcionAlumno/$1/$2');
+    $routes->post('contratos/(:num)/alumnos/(:num)', 'ContratoController::actualizarAlumno/$1/$2');
 });
