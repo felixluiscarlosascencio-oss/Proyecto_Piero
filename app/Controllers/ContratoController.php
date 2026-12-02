@@ -3,8 +3,10 @@
 namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
+use App\Libraries\Auditoria;
 use App\Libraries\ContratoEtapas;
 use App\Libraries\DocumentoCodigo;
+use App\Libraries\Notificaciones;
 use App\Models\ServicioModel;
 use Config\Database;
 use Dompdf\Dompdf;
@@ -211,6 +213,20 @@ class ContratoController extends BaseController
             ->where('etapa_codigo', $etapa)
             ->update($datos);
 
+        Auditoria::registrar('contrato_etapa_' . $accion, 'contrato', $id, [
+            'etapa'  => $etapa,
+            'estado' => $datos['estado'],
+        ]);
+        Notificaciones::paraPermiso(
+            'contratos.ver',
+            'contrato_etapa',
+            'Avance de contrato actualizado',
+            'Etapa "' . (ContratoEtapas::ETAPAS[$etapa] ?? $etapa) . '" · ' . $accion,
+            'admin/contratos/' . $id,
+            'contrato',
+            $id
+        );
+
         return redirect()->to($urlContrato)->with('mensaje', 'Avance operativo actualizado.');
     }
 
@@ -376,9 +392,17 @@ class ContratoController extends BaseController
                 return $this->errorCambio($url, 'Revisa el nombre y el teléfono/WhatsApp de 9 dígitos.');
             }
 
+            $previos = $db->table('contrato_ajustes')
+                ->where('contrato_id', $id)
+                ->orderBy('creado_en', 'ASC')
+                ->orderBy('id', 'ASC')
+                ->get()
+                ->getResultArray();
+            $vigente = $this->personaVigente($contrato, $previos);
+
             $detalle = [
-                'persona_anterior'  => (string) ($contrato['persona_encargada'] ?? ''),
-                'telefono_anterior' => (string) ($contrato['telefono_contacto'] ?? ''),
+                'persona_anterior'  => $vigente['persona_encargada'],
+                'telefono_anterior' => $vigente['telefono_contacto'],
                 'persona_nueva'     => $persona,
                 'telefono_nuevo'    => $telefono,
             ];
@@ -494,6 +518,21 @@ class ContratoController extends BaseController
             return $this->errorCambio($url, 'No se pudo registrar el cambio.');
         }
 
+        Auditoria::registrar('adenda_creada', 'contrato', $id, [
+            'codigo'  => $codigo,
+            'tipo'    => $tipo,
+            'impacto' => $impacto,
+        ]);
+        Notificaciones::paraPermiso(
+            'contratos.ver',
+            'adenda_creada',
+            'Cambio registrado en contrato',
+            'Adenda ' . $codigo . ' · tipo ' . $tipo . ' · impacto S/ ' . number_format((float) $impacto, 2),
+            'admin/contratos/' . $id,
+            'contrato',
+            $id
+        );
+
         return redirect()->to($url)->with('mensaje', 'Cambio ' . $codigo . ' registrado. El documento original no se modificó.');
     }
 
@@ -538,6 +577,11 @@ class ContratoController extends BaseController
                 'incluir_en_cuadro' => $this->request->getPost('incluir_en_cuadro') ? 1 : 0,
                 'observaciones'     => $observaciones !== '' ? $observaciones : null,
             ]);
+
+        Auditoria::registrar('alumno_actualizado', 'contrato', $id, [
+            'alumno_id' => $alumnoId,
+            'nombre'    => $nombre,
+        ]);
 
         return redirect()->to($url)->with('mensaje', 'Datos base del alumno actualizados. El precio y el saldo no cambiaron.');
     }
@@ -662,26 +706,6 @@ class ContratoController extends BaseController
         }
 
         return $porAlumno;
-    }
-
-    private function recalcularPrecioAlumno($db, array $contrato, int $alumnoId): float
-    {
-        $ultimo = $db->table('ajuste_alumnos')
-            ->where('alumno_id', $alumnoId)
-            ->orderBy('id', 'DESC')
-            ->get()
-            ->getRowArray();
-
-        $precio = $ultimo !== null
-            ? round((float) $ultimo['precio_nuevo'], 2)
-            : $this->precioBaseContrato($contrato);
-
-        $db->table('alumnos')
-            ->where('id', $alumnoId)
-            ->where('contrato_id', (int) $contrato['id'])
-            ->update(['precio_aplicado' => $precio]);
-
-        return $precio;
     }
 
     private function recalcularSaldoContrato($db, int $contratoId): float

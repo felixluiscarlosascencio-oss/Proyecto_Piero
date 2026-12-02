@@ -5,12 +5,33 @@
 <?= $this->section('contenido') ?>
 
 <section class="hero">
-    <div class="contenedor">
-        <h1>Fotos y videos escolares</h1>
-        <p>Capturamos cada etapa de tus estudiantes: promociones, actuaciones y recuerdos que duran toda la vida.</p>
-        <div style="margin-top: 25px;">
-            <a class="boton" href="#cotizador">SOLICITAR COTIZACION</a>
+    <div class="contenedor hero__interior">
+        <div class="hero__copy">
+            <span class="hero-eyebrow">Fotografía y video escolar</span>
+            <h1>Recuerdos que acompañan toda una vida</h1>
+            <p>Capturamos cada etapa de tus estudiantes: promociones, actuaciones y momentos que se convierten en recuerdos para siempre.</p>
+            <div class="hero-actions">
+                <a class="boton" href="#cotizador">Solicitar cotización</a>
+                <a class="boton boton--ghost" href="#servicios">Ver servicios</a>
+            </div>
+            <ul class="hero-stats">
+                <li><strong>+10</strong><span>años creando recuerdos</span></li>
+                <li><strong>100%</strong><span>atención personalizada</span></li>
+                <li><strong>Lima</strong><span>y provincias</span></li>
+            </ul>
         </div>
+        <div class="hero__visual" aria-hidden="true">
+            <div class="hero-card"><i class="fa-solid fa-camera-retro"></i><span>Sesión de promoción</span></div>
+            <div class="hero-card hero-card--alt"><i class="fa-solid fa-images"></i><span>Álbumes y anuarios</span></div>
+        </div>
+    </div>
+</section>
+
+<section class="benefits" aria-label="Beneficios de Piero Producciones">
+    <div class="contenedor benefits__grid">
+        <article><i class="fa-solid fa-camera" aria-hidden="true"></i><div><strong>Cobertura completa</strong><span>Sesiones, actuaciones y promociones.</span></div></article>
+        <article><i class="fa-solid fa-pen-ruler" aria-hidden="true"></i><div><strong>Diseño a medida</strong><span>Anuarios y cuadros personalizados.</span></div></article>
+        <article><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><div><strong>Respuesta directa</strong><span>Te atendemos por WhatsApp.</span></div></article>
     </div>
 </section>
 

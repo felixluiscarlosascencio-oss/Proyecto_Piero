@@ -6,7 +6,7 @@
 }
 
 body {
-    background-color: #0b0c0e;
+    background-color: #121214;
     min-height: 100vh;
     display: flex;
 }
@@ -22,7 +22,7 @@ body {
     flex: 1.2;
     position: relative;
     background: url('../img/fondo-login.jpg') center center / contain no-repeat;
-    background-color: #0b0c0e; /* Fondo negro de respaldo para que no se vea cortado */
+    background-color: #121214; /* Fondo negro de respaldo para que no se vea cortado */
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -50,7 +50,7 @@ body {
 }
 
 .brand-logo-text span {
-    color: #d4af37;
+    color: #9E001F;
 }
 
 .hero-text {
@@ -124,7 +124,7 @@ body {
     align-items: center;
 }
 
-.input-wrapper i {
+.input-wrapper > i {
     position: absolute;
     left: 14px;
     color: #8c93a3;
@@ -159,47 +159,49 @@ body {
     padding: 8px;
     position: absolute;
     right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
 }
 
 .toggle-password:hover,
 .toggle-password:focus-visible {
-    color: #b3922e;
+    color: #B80026;
 }
 
 .toggle-password:focus-visible {
-    outline: 2px solid #d4af37;
+    outline: 2px solid #9E001F;
     outline-offset: 2px;
 }
 
 .input-control:focus {
-    border-color: #d4af37;
+    border-color: #9E001F;
     background: #ffffff;
-    box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.2);
+    box-shadow: 0 0 0 3px rgba(158, 0, 31, 0.2);
 }
 
 .input-control:focus + i {
-    color: #d4af37;
+    color: #9E001F;
 }
 
 .btn-submit {
     width: 100%;
     padding: 14px;
-    background: linear-gradient(135deg, #e5be3e 0%, #c49a22 100%);
+    background: linear-gradient(135deg, #9E001F 0%, #7C0018 100%);
     border: none;
     border-radius: 8px;
-    color: #0b0c0e;
+    color: #ffffff;
     font-size: 15px;
     font-weight: 700;
     cursor: pointer;
     transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(212, 175, 55, 0.25);
+    box-shadow: 0 4px 15px rgba(158, 0, 31, 0.30);
     margin-top: 10px;
 }
 
 .btn-submit:hover {
-    background: linear-gradient(135deg, #f0ca4b 0%, #d4af37 100%);
+    background: linear-gradient(135deg, #B80026 0%, #9E001F 100%);
     transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(212, 175, 55, 0.35);
+    box-shadow: 0 6px 20px rgba(158, 0, 31, 0.40);
 }
 
 .back-home {
@@ -217,7 +219,7 @@ body {
 }
 
 .back-home:hover {
-    color: #b3922e;
+    color: #B80026;
 }
 
 .alert-error {

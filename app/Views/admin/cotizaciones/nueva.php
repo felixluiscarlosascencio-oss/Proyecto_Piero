@@ -14,22 +14,24 @@ $urlCerrar = $duplicada !== null
                 <h1 class="modal-title fs-5" id="quote-modal-title"><?= $duplicada !== null ? 'Duplicar cotización #' . esc($duplicada['id']) : 'Crear cotización' ?></h1>
                 <a class="btn-close" href="<?= $urlCerrar ?>" aria-label="Cerrar"></a>
             </div>
-<form class="quote-form quote-create-form" action="<?= base_url('admin/cotizaciones/crear') ?>" method="post">
+<form class="quote-form quote-create-form form-compact" action="<?= base_url('admin/cotizaciones/crear') ?>" method="post">
     <?= csrf_field() ?>
     <?php if ($duplicada !== null): ?><input type="hidden" name="duplicar_de" value="<?= esc($duplicada['id']) ?>"><?php endif; ?>
     <div class="modal-body">
         <?php if ($error): ?><div class="alert error"><?= esc($error) ?></div><?php endif; ?>
         <?php if ($duplicada !== null): ?><div class="alert success">Se creará una nueva versión vinculada a la cotización original. Los servicios existentes conservarán sus precios copiados y podrás agregar servicios del catálogo.</div><?php endif; ?>
     <div class="form-grid">
-        <label class="form-field">Nombre de la institución
+        <label class="form-field full">Nombre de la institución
             <input name="nombre_colegio" maxlength="150" value="<?= esc(old('nombre_colegio', $duplicada['nombre_colegio'] ?? '')) ?>" required>
         </label>
-        <label class="form-field">Nombre de la promoción o sección <span>(opcional)</span>
-            <input name="nombre_seccion" maxlength="120" value="<?= esc(old('nombre_seccion', $duplicada['nombre_seccion'] ?? '')) ?>">
-        </label>
-        <label class="form-field">Cantidad de alumnos
-            <input id="cantidad-estudiantes" name="cantidad_estudiantes" type="number" min="1" max="999" maxlength="3" step="1" oninput="this.value=this.value.replace(/[^0-9]/g, '').slice(0,3)" onfocus="this.select()" value="<?= esc(old('cantidad_estudiantes', $duplicada['cantidad_estudiantes'] ?? 1)) ?>" required>
-        </label>
+        <div class="form-row-2">
+            <label class="form-field">Nombre de la promoción o sección <span>(opcional)</span>
+                <input name="nombre_seccion" maxlength="120" value="<?= esc(old('nombre_seccion', $duplicada['nombre_seccion'] ?? '')) ?>">
+            </label>
+            <label class="form-field">Cantidad de alumnos
+                <input id="cantidad-estudiantes" name="cantidad_estudiantes" type="number" min="1" max="999" maxlength="3" step="1" oninput="this.value=this.value.replace(/[^0-9]/g, '').slice(0,3)" onfocus="this.select()" value="<?= esc(old('cantidad_estudiantes', $duplicada['cantidad_estudiantes'] ?? 1)) ?>" required>
+            </label>
+        </div>
         <label class="form-field">Persona encargada o tesorera
             <input name="persona_encargada" maxlength="150" value="<?= esc(old('persona_encargada', $duplicada['persona_encargada'] ?? '')) ?>" required>
         </label>

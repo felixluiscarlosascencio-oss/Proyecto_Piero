@@ -3,9 +3,11 @@
 namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
+use App\Libraries\Auditoria;
 use App\Libraries\CatalogoServicios;
 use App\Libraries\ContratoEtapas;
 use App\Libraries\DocumentoCodigo;
+use App\Libraries\Notificaciones;
 use App\Models\CotizacionModel;
 use App\Models\ServicioModel;
 use App\Models\SolicitudAdminModel;
@@ -32,6 +34,7 @@ class CotizacionController extends BaseController
         }
 
         $db = db_connect();
+        $vista = (string) ($this->request->getGet('vista') ?? '');
         $query = $db->table('solicitudes_cotizacion s')
             ->select('s.*, c.id AS contrato_id, c.codigo AS contrato_codigo, c.estado_contrato')
             ->join('contratos c', 'c.cotizacion_id = s.id', 'left')
@@ -40,6 +43,12 @@ class CotizacionController extends BaseController
                 ->where('s.codigo_cotizacion', null)
                 ->orWhere('s.version = (SELECT MAX(v.version) FROM solicitudes_cotizacion v WHERE v.codigo_cotizacion = s.codigo_cotizacion)', null, false)
             ->groupEnd();
+
+        if ($vista === 'solicitudes') {
+            $query->where('s.codigo_cotizacion', null);
+        } elseif ($vista === 'creadas') {
+            $query->where('s.codigo_cotizacion IS NOT NULL', null, false);
+        }
 
         if ($soloVigentes) {
             $query->groupStart()
@@ -91,6 +100,57 @@ class CotizacionController extends BaseController
             'puedeCrear'   => AdminAccess::isAdmin(),
             'texto'        => $texto,
             'filtroEstado' => $filtroEstado,
+            'total'        => $total,
+            'pagina'       => $pagina,
+            'totalPaginas' => $totalPaginas,
+            'vista'        => $vista,
+        ]);
+    }
+
+    public function historial()
+    {
+        if (! AdminAccess::can('cotizaciones.ver')) {
+            return $this->sinPermiso('No tienes permisos para ver el historial de cotizaciones.');
+        }
+
+        $db = db_connect();
+        $texto = trim((string) ($this->request->getGet('q') ?? ''));
+
+        $constructor = function () use ($db, $texto) {
+            $query = $db->table('solicitudes_cotizacion s')
+                ->select('s.*, c.id AS contrato_id, c.codigo AS contrato_codigo, '
+                    . '(SELECT MAX(v.version) FROM solicitudes_cotizacion v WHERE v.codigo_cotizacion = s.codigo_cotizacion) AS version_maxima', false)
+                ->join('contratos c', 'c.cotizacion_id = s.id', 'left')
+                ->where('s.codigo_cotizacion IS NOT NULL', null, false);
+
+            if ($texto !== '') {
+                $query->groupStart()
+                    ->like('s.nombre_colegio', $texto)
+                    ->orLike('s.persona_encargada', $texto)
+                    ->orLike('s.codigo_cotizacion', $texto)
+                ->groupEnd();
+            }
+
+            return $query->orderBy('s.codigo_cotizacion', 'DESC')
+                ->orderBy('s.version', 'DESC')
+                ->orderBy('s.id', 'DESC');
+        };
+
+        $total = (int) $constructor()->countAllResults();
+        $porPagina = 30;
+        $totalPaginas = max(1, (int) ceil($total / $porPagina));
+        $pagina = min(max(1, (int) ($this->request->getGet('pagina') ?? 1)), $totalPaginas);
+
+        $versiones = $constructor()->limit($porPagina, ($pagina - 1) * $porPagina)->get()->getResultArray();
+        foreach ($versiones as &$version) {
+            $version['estado_efectivo'] = CotizacionModel::estadoEfectivo($version);
+            $version['es_ultima'] = (int) $version['version'] === (int) ($version['version_maxima'] ?? 0);
+        }
+        unset($version);
+
+        return view('admin/cotizaciones/historial', [
+            'versiones'    => $versiones,
+            'texto'        => $texto,
             'total'        => $total,
             'pagina'       => $pagina,
             'totalPaginas' => $totalPaginas,
@@ -270,6 +330,21 @@ class CotizacionController extends BaseController
 
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar la cotización.');
         }
+
+        Auditoria::registrar('cotizacion_creada', 'cotizacion', $id, [
+            'codigo'  => $codigoCotizacion,
+            'version' => $version,
+            'origen'  => $origen['id'] ?? null,
+        ]);
+        Notificaciones::paraPermiso(
+            'cotizaciones.ver',
+            'cotizacion_creada',
+            'Cotización ' . $codigoCotizacion . ' creada',
+            'Versión ' . $version . ' · ' . $datos['nombre_colegio'],
+            'admin/cotizaciones/' . $id . '/ver',
+            'cotizacion',
+            $id
+        );
 
         return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
             ->with('mensaje', $origen !== null
@@ -454,6 +529,11 @@ class CotizacionController extends BaseController
                 ->with('error', 'La cotización ya se guardó o no se pudo actualizar; no se modificaron sus precios.');
         }
 
+        Auditoria::registrar('cotizacion_precios', 'cotizacion', $id, [
+            'codigo' => $codigo,
+            'total'  => $total,
+        ]);
+
         return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
             ->with('mensaje', 'Cotización ' . $codigo . ' generada. Sus precios quedaron bloqueados; usa una nueva versión para cambios.');
     }
@@ -475,6 +555,9 @@ class CotizacionController extends BaseController
 
         $model->update($id, ['estado_revision' => CotizacionModel::REVISION_EN_REVISION]);
         $this->registrarEvento(db_connect(), 'revision_iniciada', $id, null, []);
+        Auditoria::registrar('solicitud_en_revision', 'cotizacion', $id, [
+            'codigo_solicitud' => $cotizacion['codigo_solicitud'] ?? null,
+        ]);
 
         return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))->with('mensaje', 'Solicitud marcada en revisión.');
     }
@@ -507,6 +590,20 @@ class CotizacionController extends BaseController
                 return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No se pudo solicitar la eliminación.');
             }
 
+            $solicitudId = (int) db_connect()->insertID();
+            Auditoria::registrar('eliminacion_solicitada', 'cotizacion', $id, [
+                'solicitud_id' => $solicitudId,
+                'codigo'       => CotizacionModel::codigoVisible($cotizacion),
+            ]);
+            Notificaciones::paraAdmins(
+                'solicitud_equipo',
+                'Nueva solicitud de eliminación',
+                CotizacionModel::codigoVisible($cotizacion) . ' espera tu aprobación.',
+                'admin/solicitudes',
+                'solicitud_admin',
+                $solicitudId
+            );
+
             return redirect()->to(base_url('admin/solicitudes'))
                 ->with('mensaje', 'La eliminación quedó pendiente de aprobación del administrador.');
         }
@@ -514,6 +611,10 @@ class CotizacionController extends BaseController
         if (! $model->delete($id)) {
             return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No se pudo eliminar la cotización.');
         }
+
+        Auditoria::registrar('cotizacion_eliminada', 'cotizacion', $id, [
+            'codigo' => CotizacionModel::codigoVisible($cotizacion),
+        ]);
 
         return redirect()->to(base_url('admin/cotizaciones'))->with('mensaje', 'Cotización eliminada.');
     }
@@ -597,6 +698,21 @@ class CotizacionController extends BaseController
             return redirect()->back()->with('error', 'No se pudo enviar la cotización.');
         }
 
+        Auditoria::registrar('cotizacion_enviada', 'cotizacion', $id, [
+            'codigo'   => $codigo,
+            'version'  => (int) $cotizacion['version'],
+            'vence_en' => $venceEn,
+        ]);
+        Notificaciones::paraPermiso(
+            'cotizaciones.ver',
+            'cotizacion_enviada',
+            'Cotización ' . $codigo . ' enviada',
+            'Vigente hasta ' . date('d/m/Y', strtotime($venceEn)) . '.',
+            'admin/cotizaciones/' . $id . '/ver',
+            'cotizacion',
+            $id
+        );
+
         return redirect()->to(base_url('admin/cotizaciones/vigentes'))
             ->with('mensaje', 'Cotización ' . $codigo . ' enviada y vigente hasta ' . date('d/m/Y', strtotime($venceEn)) . '.');
     }
@@ -670,6 +786,20 @@ class CotizacionController extends BaseController
             return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
                 ->with('error', 'La cotización ya fue respondida o no se pudo registrar la respuesta.');
         }
+
+        Auditoria::registrar($aceptar ? 'cotizacion_aceptada' : 'cotizacion_rechazada', 'cotizacion', $id, [
+            'codigo' => $cotizacion['codigo_cotizacion'],
+            'motivo' => $aceptar ? null : $motivo,
+        ]);
+        Notificaciones::paraPermiso(
+            'cotizaciones.ver',
+            $aceptar ? 'cotizacion_aceptada' : 'cotizacion_rechazada',
+            'Cotización ' . $cotizacion['codigo_cotizacion'] . ($aceptar ? ' aceptada' : ' rechazada'),
+            $cotizacion['nombre_colegio'],
+            'admin/cotizaciones/' . $id . '/ver',
+            'cotizacion',
+            $id
+        );
 
         return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
             ->with('mensaje', $aceptar ? 'Cotización aceptada. Ya puedes generar el contrato.' : 'Cotización rechazada.');
@@ -767,6 +897,21 @@ class CotizacionController extends BaseController
 
             return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))->with('error', 'No se pudo crear el contrato. Verifica que no exista ya uno para esta cotización.');
         }
+
+        Auditoria::registrar('contrato_creado', 'contrato', $contratoId, [
+            'codigo_contrato' => $codigoContrato,
+            'cotizacion_id'   => $id,
+            'monto_total'     => (float) $cotizacion['total_seccion'],
+        ]);
+        Notificaciones::paraPermiso(
+            'contratos.ver',
+            'contrato_creado',
+            'Contrato ' . $codigoContrato . ' creado',
+            $cotizacion['nombre_colegio'] . ' · S/ ' . number_format((float) $cotizacion['total_seccion'], 2),
+            'admin/contratos/' . $contratoId,
+            'contrato',
+            $contratoId
+        );
 
         return redirect()->to(base_url('admin/contratos/' . $contratoId))
             ->with('mensaje', 'Contrato ' . $codigoContrato . ' creado a partir de la cotización aceptada.');

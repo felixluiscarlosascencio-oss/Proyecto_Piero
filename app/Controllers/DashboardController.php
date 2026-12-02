@@ -58,7 +58,7 @@ class DashboardController extends BaseController
             ->groupEnd()
             ->countAllResults();
 
-        $contratos = $db->table('contratos')->select('id, monto_total, estado_contrato')->get()->getResultArray();
+        $contratos = $db->table('contratos')->select('id, monto_total, monto_pagado, estado_contrato')->get()->getResultArray();
         $ajustesPorContrato = [];
         if ($db->tableExists('contrato_ajustes')) {
             foreach ($db->table('contrato_ajustes')
@@ -71,6 +71,7 @@ class DashboardController extends BaseController
         }
         $contratosActivos = 0;
         $montoContratado = 0.0;
+        $ingresosCobrados = 0.0;
         foreach ($contratos as $contrato) {
             $estadoContrato = mb_strtolower(trim((string) ($contrato['estado_contrato'] ?? 'activo')));
             if (in_array($estadoContrato, ['cerrado', 'cerrada', 'finalizado', 'finalizada', 'anulado', 'anulada'], true)) {
@@ -78,6 +79,7 @@ class DashboardController extends BaseController
             }
             $contratosActivos++;
             $montoContratado += (float) $contrato['monto_total'] + ($ajustesPorContrato[(int) $contrato['id']] ?? 0.0);
+            $ingresosCobrados += (float) ($contrato['monto_pagado'] ?? 0);
         }
 
         $estados = [
@@ -98,6 +100,34 @@ class DashboardController extends BaseController
 
         [$tabla, $filtrosTabla, $totalTabla, $paginaTabla, $totalPaginasTabla] = $this->tablaComercial($db);
 
+        // Panel operativo: solo el Dashboard muestra tareas por atender.
+        $solicitudesRecientes = [];
+        $contratosPendientes = [];
+        if (! $esReporte) {
+            $solicitudesRecientes = $db->table('solicitudes_cotizacion')
+                ->where('codigo_cotizacion', null)
+                ->whereIn('estado_revision', [
+                    CotizacionModel::REVISION_SIN_REVISAR,
+                    CotizacionModel::REVISION_EN_REVISION,
+                ])
+                ->orderBy('created_at', 'ASC')
+                ->limit(6)
+                ->get()
+                ->getResultArray();
+
+            if ($db->tableExists('contrato_etapas')) {
+                $contratosPendientes = $db->table('contrato_etapas ce')
+                    ->select('ce.contrato_id, ce.etapa_codigo, ce.estado, c.codigo, c.nombre_colegio')
+                    ->join('contratos c', 'c.id = ce.contrato_id', 'left')
+                    ->whereIn('ce.estado', ['pendiente', 'en_proceso'])
+                    ->orderBy('ce.contrato_id', 'ASC')
+                    ->orderBy('ce.id', 'ASC')
+                    ->limit(8)
+                    ->get()
+                    ->getResultArray();
+            }
+        }
+
         return view('admin/dashboard/index', [
             'esReporte' => $esReporte,
             'periodo' => $periodo,
@@ -110,6 +140,9 @@ class DashboardController extends BaseController
             'cotizacionesVigentes' => $cotizacionesVigentes,
             'contratosActivos' => $contratosActivos,
             'montoContratado' => $montoContratado,
+            'ingresosCobrados' => $ingresosCobrados,
+            'solicitudesRecientes' => $solicitudesRecientes,
+            'contratosPendientes' => $contratosPendientes,
             'grafico' => $grafico,
             'graficoEstados' => $estados,
             'serviciosSolicitados' => $serviciosSolicitados,

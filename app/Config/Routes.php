@@ -17,7 +17,12 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->post('cambiar-password', 'AuthController::cambiarPassword');
     $routes->get('reportes', 'DashboardController::reportes');
     $routes->get('buscar', 'DashboardController::buscar');
+    $routes->get('notificaciones', 'NotificacionController::index');
+    $routes->post('notificaciones/leer-todas', 'NotificacionController::marcarTodas');
+    $routes->post('notificaciones/(:num)/leer', 'NotificacionController::marcarLeida/$1');
+    $routes->get('auditoria', 'AuditoriaController::index', ['filter' => 'auth:admin']);
     $routes->get('cotizaciones', 'CotizacionController::index');
+    $routes->get('cotizaciones/historial', 'CotizacionController::historial');
     $routes->get('cotizaciones/vigentes', 'CotizacionController::vigentes');
     $routes->get('cotizaciones/nueva', 'CotizacionController::nueva', ['filter' => 'auth:admin']);
     $routes->get('cotizaciones/(:num)/duplicar', 'CotizacionController::duplicar/$1', ['filter' => 'auth:admin']);

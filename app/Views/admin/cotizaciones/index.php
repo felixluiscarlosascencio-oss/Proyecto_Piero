@@ -3,6 +3,14 @@
 <?= $this->section('contenido') ?>
 <?php
 $urlBase = ! empty($vigentes) ? 'admin/cotizaciones/vigentes' : 'admin/cotizaciones';
+$vistaActual = $vista ?? '';
+$titulosVista = [
+    'solicitudes' => ['Solicitudes recibidas', 'Solicitudes enviadas desde la web pendientes de revisar o cotizar.'],
+    'creadas'     => ['Cotizaciones creadas', 'Cotizaciones formales generadas, con su estado comercial.'],
+];
+$tituloVista = ! empty($vigentes)
+    ? ['Cotizaciones vigentes', 'Propuestas enviadas y dentro de su periodo de vigencia.']
+    : ($titulosVista[$vistaActual] ?? ['Cotizaciones', 'Solicitudes, cotizaciones formales y su estado comercial.']);
 $puedeEliminar = \App\Libraries\AdminAccess::can('cotizaciones.eliminar');
 $estados = [
     '' => 'Todos los estados',
@@ -18,8 +26,8 @@ $estados = [
 ?>
 <div class="page-heading">
     <div>
-        <h1><?= ! empty($vigentes) ? 'Cotizaciones vigentes' : 'Cotizaciones' ?></h1>
-        <p><?= ! empty($vigentes) ? 'Propuestas enviadas y dentro de su periodo de vigencia.' : 'Solicitudes, cotizaciones formales y su estado comercial.' ?></p>
+        <h1><?= esc($tituloVista[0]) ?></h1>
+        <p><?= esc($tituloVista[1]) ?></p>
     </div>
     <?php if (! empty($puedeCrear) && empty($vigentes)): ?>
         <a class="button primary" href="<?= base_url('admin/cotizaciones/nueva') ?>">Crear cotización</a>
@@ -34,6 +42,7 @@ $estados = [
 <?php endif; ?>
 
 <form class="panel filter-bar" action="<?= base_url($urlBase) ?>" method="get" role="search">
+    <?php if ($vistaActual !== ''): ?><input type="hidden" name="vista" value="<?= esc($vistaActual) ?>"><?php endif; ?>
     <label class="filter-field filter-search">
         <span>Buscar</span>
         <input type="search" name="q" value="<?= esc($texto) ?>" placeholder="Código, institución, encargado o teléfono">
@@ -48,7 +57,7 @@ $estados = [
     </label>
     <div class="filter-actions">
         <button class="button primary compact" type="submit">Filtrar</button>
-        <a class="button secondary compact" href="<?= base_url($urlBase) ?>">Limpiar</a>
+        <a class="button secondary compact" href="<?= base_url($urlBase) . ($vistaActual !== '' ? '?vista=' . rawurlencode($vistaActual) : '') ?>">Limpiar</a>
     </div>
 </form>
 
@@ -109,7 +118,7 @@ $estados = [
 
 <?php if (($totalPaginas ?? 1) > 1): ?>
     <?php
-    $queryBase = array_filter(['q' => $texto, 'estado' => $filtroEstado], static fn ($valor): bool => $valor !== '' && $valor !== null);
+    $queryBase = array_filter(['q' => $texto, 'estado' => $filtroEstado, 'vista' => $vistaActual], static fn ($valor): bool => $valor !== '' && $valor !== null);
     $enlacePagina = static function (int $numero) use ($urlBase, $queryBase): string {
         return base_url($urlBase) . '?' . http_build_query(array_merge($queryBase, ['pagina' => $numero]));
     };

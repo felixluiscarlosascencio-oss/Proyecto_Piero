@@ -94,8 +94,67 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
         <small><?= (int) $contratosActivos ?> contrato(s) activo(s)</small>
     </article>
     <?php endif; ?>
+    <?php if (! empty($esReporte) && ! empty($puedeVerContratos)): ?>
+    <article class="panel metric-card">
+        <div class="metric-heading"><span>Ingresos cobrados</span><i class="metric-icon icon-income" aria-hidden="true">S/</i></div>
+        <strong>S/ <?= number_format($ingresosCobrados, 2) ?></strong>
+        <small>Solo contratos formalizados y activos</small>
+    </article>
+    <?php endif; ?>
 </div>
 
+<?php if (empty($esReporte)): ?>
+<section class="panel dashboard-tasks">
+    <div class="panel-section-heading">
+        <div>
+            <h2>Pendientes de atención</h2>
+            <p>Lo que necesita una acción hoy, sin mezclarlo con los indicadores analíticos.</p>
+        </div>
+        <a class="button secondary compact" href="<?= base_url('admin/reportes') ?>">Ver reportes</a>
+    </div>
+    <div class="task-columns">
+        <div class="task-block">
+            <h3>Solicitudes por revisar <span class="nav-count"><?= (int) $solicitudesPendientes ?></span></h3>
+            <?php if ($solicitudesRecientes === []): ?>
+                <p class="empty-state">No hay solicitudes pendientes. Todo al día.</p>
+            <?php else: ?>
+                <ul class="task-list">
+                    <?php foreach ($solicitudesRecientes as $solicitud): ?>
+                        <li>
+                            <a href="<?= base_url('admin/cotizaciones/' . $solicitud['id'] . '/ver') ?>">
+                                <strong><?= esc($solicitud['codigo_solicitud'] ?: '#' . $solicitud['id']) ?> · <?= esc($solicitud['nombre_colegio']) ?></strong>
+                                <small><?= esc($solicitud['persona_encargada'] ?: 'Sin encargado') ?> · <?= esc($solicitud['created_at'] ? date('d/m/Y H:i', strtotime($solicitud['created_at'])) : '') ?></small>
+                            </a>
+                            <span class="status status-revision-<?= esc(strtolower((string) $solicitud['estado_revision'])) ?>"><?= esc(\App\Models\CotizacionModel::etiquetaRevision((string) $solicitud['estado_revision'])) ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <a class="button primary compact" href="<?= base_url('admin/cotizaciones?vista=solicitudes') ?>">Revisar solicitudes</a>
+            <?php endif; ?>
+        </div>
+        <div class="task-block">
+            <h3>Contratos con avance pendiente</h3>
+            <?php if ($contratosPendientes === []): ?>
+                <p class="empty-state">No hay etapas pendientes en contratos.</p>
+            <?php else: ?>
+                <ul class="task-list">
+                    <?php foreach ($contratosPendientes as $pendiente): ?>
+                        <li>
+                            <a href="<?= base_url('admin/contratos/' . $pendiente['contrato_id']) ?>">
+                                <strong><?= esc($pendiente['codigo'] ?: 'Contrato #' . $pendiente['contrato_id']) ?> · <?= esc($pendiente['nombre_colegio'] ?: 'Sin institución') ?></strong>
+                                <small><?= esc(\App\Libraries\ContratoEtapas::ETAPAS[$pendiente['etapa_codigo']] ?? $pendiente['etapa_codigo']) ?></small>
+                            </a>
+                            <span class="status stage-status-<?= esc($pendiente['estado']) ?>"><?= esc(ucfirst(str_replace('_', ' ', (string) $pendiente['estado']))) ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </div>
+    </div>
+</section>
+<?php endif; ?>
+
+<?php if (! empty($esReporte)): ?>
 <div class="dashboard-charts">
     <section class="panel chart-panel chart-wide">
         <div class="chart-heading">
@@ -139,6 +198,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
     </section>
     <?php endif; ?>
 </div>
+<?php endif; ?>
 
 <section class="panel dashboard-table-panel">
     <div class="panel-section-heading">
@@ -270,7 +330,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
 (() => {
     const serie = <?= json_encode($grafico, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const estados = <?= json_encode($graficoEstados, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    const colors = ['#ffc800', '#111111', '#62a673', '#2f7fb8', '#e77d72'];
+    const colors = ['#9E001F', '#121214', '#2E7D4F', '#2F7FB8', '#C0392B'];
     const draw = (canvas, render) => {
         if (!canvas) return;
         const ratio = window.devicePixelRatio || 1;
@@ -308,8 +368,8 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
             y: bottom - (valor / max) * alto,
         });
         const series = [
-            {clave: 'solicitudes', color: '#ffc800', relleno: 'rgba(255, 200, 0, .14)'},
-            {clave: 'cotizaciones', color: '#111111', relleno: 'rgba(17, 17, 17, .06)'},
+            {clave: 'solicitudes', color: '#9E001F', relleno: 'rgba(158, 0, 31, .12)'},
+            {clave: 'cotizaciones', color: '#121214', relleno: 'rgba(18, 18, 20, .06)'},
         ];
         series.forEach((s) => {
             const puntos = serie.map((d, i) => punto(i, Number(d[s.clave]) || 0));

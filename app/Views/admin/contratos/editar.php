@@ -186,7 +186,7 @@ $totalEtapas = count($etapas);
     <?php endif; ?>
 
     <?php if ($puedeCrearAjustes): ?>
-        <form id="cambio-form" class="quote-form contract-adjustment-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/cambios') ?>" method="post">
+        <form id="cambio-form" class="quote-form contract-adjustment-form form-compact" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/cambios') ?>" method="post">
             <?= csrf_field() ?>
             <h3>Registrar cambio posterior</h3>
             <p class="hint">Un solo flujo para alumno, persona encargada y servicio adicional. No modifica el documento original.</p>
