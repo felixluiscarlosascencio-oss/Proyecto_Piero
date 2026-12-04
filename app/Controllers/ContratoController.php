@@ -582,6 +582,15 @@ class ContratoController extends BaseController
             'alumno_id' => $alumnoId,
             'nombre'    => $nombre,
         ]);
+        Notificaciones::paraPermiso(
+            'contratos.ver',
+            'alumno_actualizado',
+            'Datos de alumno actualizados',
+            $nombre . ' · contrato #' . $id,
+            'admin/contratos/' . $id,
+            'contrato',
+            $id
+        );
 
         return redirect()->to($url)->with('mensaje', 'Datos base del alumno actualizados. El precio y el saldo no cambiaron.');
     }

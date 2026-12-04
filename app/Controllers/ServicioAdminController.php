@@ -3,6 +3,8 @@
 namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
+use App\Libraries\Auditoria;
+use App\Libraries\Notificaciones;
 use App\Models\ServicioModel;
 use CodeIgniter\HTTP\Files\UploadedFile;
 use Throwable;
@@ -61,6 +63,19 @@ class ServicioAdminController extends BaseController
 
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar el servicio: ' . implode(' ', $model->errors()));
         }
+
+        Auditoria::registrar('servicio_creado', 'servicio', (int) $id, [
+            'nombre' => $this->request->getPost('nombre_item'),
+        ]);
+        Notificaciones::paraPermiso(
+            'cotizaciones.ver',
+            'servicio_creado',
+            'Servicio agregado al catálogo',
+            (string) $this->request->getPost('nombre_item'),
+            'admin/servicios',
+            'servicio',
+            (int) $id
+        );
 
         return redirect()->to(base_url('admin/servicios'))->with('mensaje', 'Servicio creado correctamente.');
     }
@@ -133,6 +148,18 @@ class ServicioAdminController extends BaseController
         }
 
         $this->eliminarArchivos($imagenesEliminadas);
+        Auditoria::registrar('servicio_actualizado', 'servicio', $id, [
+            'nombre' => $this->request->getPost('nombre_item'),
+        ]);
+        Notificaciones::paraPermiso(
+            'cotizaciones.ver',
+            'servicio_actualizado',
+            'Servicio actualizado en el catálogo',
+            (string) $this->request->getPost('nombre_item'),
+            'admin/servicios',
+            'servicio',
+            $id
+        );
 
         return redirect()->to(base_url('admin/servicios'))->with('mensaje', 'Servicio actualizado correctamente.');
     }
@@ -160,6 +187,18 @@ class ServicioAdminController extends BaseController
         }
 
         $this->eliminarArchivos(galeria_servicio($servicio['galeria_json'] ?? null));
+        Auditoria::registrar('servicio_eliminado', 'servicio', $id, [
+            'nombre' => $servicio['nombre_item'],
+        ]);
+        Notificaciones::paraPermiso(
+            'cotizaciones.ver',
+            'servicio_eliminado',
+            'Servicio retirado del catálogo',
+            (string) $servicio['nombre_item'],
+            'admin/servicios',
+            'servicio',
+            $id
+        );
 
         return redirect()->to(base_url('admin/servicios'))->with('mensaje', 'Servicio eliminado correctamente.');
     }

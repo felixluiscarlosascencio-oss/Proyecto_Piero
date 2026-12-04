@@ -330,7 +330,7 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
     .dashboard-charts .chart-panel canvas { height: 180px; }
 }
 
-/* ---------- Estados comerciales y revisi�n ---------- */
+/* ---------- Estados comerciales y revisión ---------- */
 .status-borrador { background: #eef1f4; border-color: #c7d0d8; color: #3d4b57; }
 .status-enviada { background: #fff1d6; border-color: #efce8c; color: #7a5300; }
 .status-aceptada, .status-convertida { background: #dff3e5; border-color: #9fd3ae; color: #14602E; }
@@ -352,7 +352,7 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
 .icon-button.danger:hover { background: #fde2e2; border-color: #d9a0a0; }
 .icon-button svg { fill: none; height: 17px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; width: 17px; }
 
-/* ---------- Filtros, tabla y paginaci�n ---------- */
+/* ---------- Filtros, tabla y paginación ---------- */
 .filter-bar, .table-filters { align-items: end; display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .table-filters { background: #F7F7F8; border: 1px solid var(--admin-line); border-radius: 8px; padding: 14px; }
 .filter-field { color: var(--admin-muted); display: grid; font-size: 12px; gap: 5px; min-width: 150px; }
@@ -379,6 +379,28 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
 .cell-wrap { max-width: 280px; overflow-wrap: anywhere; }
 .hint { color: var(--admin-muted); font-size: 12px; margin: 8px 0 0; }
 .is-current-row td { background: #FDF0F2; }
+
+/* ---------- Historial de versiones agrupado ---------- */
+.version-count { color: var(--admin-muted); display: inline-block; font-size: 11px; margin-left: 6px; }
+.version-history-table td { vertical-align: top; }
+.version-detail-row > td { background: #F7F7F8; padding: 0; }
+.version-detail-panel { border-left: 3px solid var(--admin-accent); padding: 14px 16px; }
+.version-detail-heading { align-items: baseline; display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; margin-bottom: 10px; }
+.version-detail-heading span { color: var(--admin-muted); font-size: 12px; }
+.version-list { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.version-item { align-items: center; background: #fff; border: 1px solid var(--admin-line); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 10px 16px; padding: 10px 12px; }
+.version-item.is-current { border-color: var(--admin-accent); box-shadow: inset 3px 0 0 var(--admin-accent); }
+.version-tag { background: var(--admin-black); border-radius: 5px; color: #fff; font-size: 12px; font-weight: 700; padding: 3px 8px; }
+.version-state { font-size: 12px; font-weight: 600; }
+.version-meta { color: var(--admin-muted); font-size: 12px; }
+.version-actions { display: flex; gap: 6px; margin-left: auto; }
+.version-toggle[aria-expanded="true"] { background: #FDF0F2; border-color: var(--admin-accent); color: var(--admin-accent); }
+
+@media (max-width: 700px) {
+    .version-actions { margin-left: 0; width: 100%; }
+    .version-item { align-items: flex-start; }
+}
+
 .quote-timeline { margin-top: 18px; }
 .timeline { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
 .timeline li { border-left: 3px solid var(--admin-accent); display: grid; gap: 2px; padding: 2px 0 2px 12px; }

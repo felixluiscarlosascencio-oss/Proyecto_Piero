@@ -68,6 +68,8 @@ Vagrantfile
 /writable/*.db
 /writable/*.sqlite
 /writable/*.sqlite3
+# Los respaldos contienen datos reales y hashes de contraseñas: nunca versionar.
+/writable/backups/
 
 php_errors.log
 

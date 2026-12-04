@@ -3,6 +3,8 @@
 namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
+use App\Libraries\Auditoria;
+use App\Libraries\Notificaciones;
 use App\Libraries\Text;
 use Config\Database;
 
@@ -72,6 +74,20 @@ class UsuarioAdminController extends BaseController
             'activo'        => 1,
             'debe_cambiar_password' => 0,
         ]);
+        $nuevoId = (int) $db->insertID();
+        Auditoria::registrar('usuario_creado', 'usuario', $nuevoId, [
+            'usuario' => trim($this->request->getPost('usuario')),
+            'rol'     => $this->request->getPost('rol'),
+        ]);
+        Notificaciones::paraPermiso(
+            'usuarios.editar',
+            'usuario_creado',
+            'Nueva cuenta del equipo',
+            trim($this->request->getPost('nombre')) . ' · ' . $this->request->getPost('rol'),
+            'admin/usuarios',
+            'usuario',
+            $nuevoId
+        );
 
         return redirect()->to(base_url('admin/usuarios'))->with('mensaje', 'Cuenta del equipo creada.');
     }
@@ -108,6 +124,19 @@ class UsuarioAdminController extends BaseController
             'rol'           => $this->request->getPost('rol'),
             'permisos_json' => json_encode($permissions, JSON_THROW_ON_ERROR),
         ]);
+        Auditoria::registrar('usuario_actualizado', 'usuario', $id, [
+            'usuario' => $usuario['usuario'],
+            'rol'     => $this->request->getPost('rol'),
+        ]);
+        Notificaciones::crear(
+            $id,
+            'usuario_actualizado',
+            'Tu cuenta fue actualizada',
+            'Un administrador actualizó tu cargo, rol o permisos.',
+            'admin/usuarios',
+            'usuario',
+            $id
+        );
 
         return redirect()->to(base_url('admin/usuarios'))->with('mensaje', 'Cuenta actualizada.');
     }
@@ -138,6 +167,18 @@ class UsuarioAdminController extends BaseController
             'password_hash'         => password_hash($claveTemporal, PASSWORD_DEFAULT),
             'debe_cambiar_password' => 1,
         ]);
+        Auditoria::registrar('password_restablecida', 'usuario', $id, [
+            'usuario' => $usuario['usuario'],
+        ]);
+        Notificaciones::crear(
+            $id,
+            'password_restablecida',
+            'Contraseña restablecida',
+            'Un administrador generó una contraseña temporal. Deberás cambiarla al ingresar.',
+            'admin/notificaciones',
+            'usuario',
+            $id
+        );
 
         return redirect()->to(base_url('admin/usuarios'))->with('clave_temporal', [
             'usuario' => $usuario['usuario'],
@@ -167,6 +208,18 @@ class UsuarioAdminController extends BaseController
 
         $nuevoEstado = (int) $usuario['activo'] === 1 ? 0 : 1;
         $db->table('usuarios')->where('id', $id)->update(['activo' => $nuevoEstado]);
+        Auditoria::registrar($nuevoEstado === 1 ? 'usuario_activado' : 'usuario_desactivado', 'usuario', $id, [
+            'usuario' => $usuario['usuario'],
+        ]);
+        Notificaciones::paraPermiso(
+            'usuarios.editar',
+            $nuevoEstado === 1 ? 'usuario_activado' : 'usuario_desactivado',
+            $nuevoEstado === 1 ? 'Cuenta reactivada' : 'Cuenta desactivada',
+            $usuario['usuario'] . ' · ' . $usuario['rol'],
+            'admin/usuarios',
+            'usuario',
+            $id
+        );
 
         return redirect()->to(base_url('admin/usuarios'))->with(
             'mensaje',
@@ -198,6 +251,19 @@ class UsuarioAdminController extends BaseController
         }
 
         $db->table('usuarios')->where('id', $id)->delete();
+        Auditoria::registrar('usuario_eliminado', 'usuario', $id, [
+            'usuario' => $usuario['usuario'],
+            'rol'     => $usuario['rol'],
+        ]);
+        Notificaciones::paraPermiso(
+            'usuarios.editar',
+            'usuario_eliminado',
+            'Cuenta del equipo eliminada',
+            $usuario['usuario'] . ' · ' . $usuario['rol'],
+            'admin/usuarios',
+            'usuario',
+            $id
+        );
 
         return redirect()->to(base_url('admin/usuarios'))->with('mensaje', 'Cuenta eliminada.');
     }

@@ -116,12 +116,18 @@ class CotizacionController extends BaseController
         $db = db_connect();
         $texto = trim((string) ($this->request->getGet('q') ?? ''));
 
-        $constructor = function () use ($db, $texto) {
+        // Solo la versión más reciente de cada código. La subconsulta agrupa
+        // una vez y evita una consulta por fila (nada de N+1).
+        $resumenVersiones = '(SELECT codigo_cotizacion, MAX(version) AS version_maxima, COUNT(*) AS total_versiones '
+            . 'FROM solicitudes_cotizacion WHERE codigo_cotizacion IS NOT NULL GROUP BY codigo_cotizacion) v';
+
+        $constructor = function () use ($db, $texto, $resumenVersiones) {
             $query = $db->table('solicitudes_cotizacion s')
-                ->select('s.*, c.id AS contrato_id, c.codigo AS contrato_codigo, '
-                    . '(SELECT MAX(v.version) FROM solicitudes_cotizacion v WHERE v.codigo_cotizacion = s.codigo_cotizacion) AS version_maxima', false)
+                ->select('s.*, v.version_maxima, v.total_versiones, c.id AS contrato_id, c.codigo AS contrato_codigo', false)
+                ->join($resumenVersiones, 'v.codigo_cotizacion = s.codigo_cotizacion', 'inner', false)
                 ->join('contratos c', 'c.cotizacion_id = s.id', 'left')
-                ->where('s.codigo_cotizacion IS NOT NULL', null, false);
+                ->where('s.codigo_cotizacion IS NOT NULL', null, false)
+                ->where('s.version = v.version_maxima', null, false);
 
             if ($texto !== '') {
                 $query->groupStart()
@@ -141,19 +147,38 @@ class CotizacionController extends BaseController
         $totalPaginas = max(1, (int) ceil($total / $porPagina));
         $pagina = min(max(1, (int) ($this->request->getGet('pagina') ?? 1)), $totalPaginas);
 
-        $versiones = $constructor()->limit($porPagina, ($pagina - 1) * $porPagina)->get()->getResultArray();
-        foreach ($versiones as &$version) {
-            $version['estado_efectivo'] = CotizacionModel::estadoEfectivo($version);
-            $version['es_ultima'] = (int) $version['version'] === (int) ($version['version_maxima'] ?? 0);
+        $cotizaciones = $constructor()->limit($porPagina, ($pagina - 1) * $porPagina)->get()->getResultArray();
+        foreach ($cotizaciones as &$cotizacion) {
+            $cotizacion['estado_efectivo'] = CotizacionModel::estadoEfectivo($cotizacion);
         }
-        unset($version);
+        unset($cotizacion);
+
+        // Una sola consulta adicional para todas las versiones visibles.
+        $versionesPorCodigo = [];
+        if ($cotizaciones !== []) {
+            $maximos = array_column($cotizaciones, 'version_maxima', 'codigo_cotizacion');
+            $versiones = $db->table('solicitudes_cotizacion')
+                ->whereIn('codigo_cotizacion', array_keys($maximos))
+                ->orderBy('version', 'DESC')
+                ->orderBy('id', 'DESC')
+                ->get()
+                ->getResultArray();
+
+            foreach ($versiones as $version) {
+                $codigo = (string) $version['codigo_cotizacion'];
+                $version['estado_efectivo'] = CotizacionModel::estadoEfectivo($version);
+                $version['es_ultima'] = (int) $version['version'] === (int) ($maximos[$codigo] ?? 0);
+                $versionesPorCodigo[$codigo][] = $version;
+            }
+        }
 
         return view('admin/cotizaciones/historial', [
-            'versiones'    => $versiones,
-            'texto'        => $texto,
-            'total'        => $total,
-            'pagina'       => $pagina,
-            'totalPaginas' => $totalPaginas,
+            'cotizaciones'       => $cotizaciones,
+            'versionesPorCodigo' => $versionesPorCodigo,
+            'texto'              => $texto,
+            'total'              => $total,
+            'pagina'             => $pagina,
+            'totalPaginas'       => $totalPaginas,
         ]);
     }
 
@@ -533,6 +558,15 @@ class CotizacionController extends BaseController
             'codigo' => $codigo,
             'total'  => $total,
         ]);
+        Notificaciones::paraPermiso(
+            'cotizaciones.ver',
+            'cotizacion_precios',
+            'Precios definidos en ' . $codigo,
+            'Total S/ ' . number_format($total, 2) . ' · ' . ($cotizacion['nombre_colegio'] ?? 'Institución'),
+            'admin/cotizaciones/' . $id . '/ver',
+            'cotizacion',
+            $id
+        );
 
         return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
             ->with('mensaje', 'Cotización ' . $codigo . ' generada. Sus precios quedaron bloqueados; usa una nueva versión para cambios.');
@@ -558,6 +592,15 @@ class CotizacionController extends BaseController
         Auditoria::registrar('solicitud_en_revision', 'cotizacion', $id, [
             'codigo_solicitud' => $cotizacion['codigo_solicitud'] ?? null,
         ]);
+        Notificaciones::paraPermiso(
+            'cotizaciones.ver',
+            'solicitud_en_revision',
+            'Solicitud en revisión',
+            ($cotizacion['codigo_solicitud'] ?? 'Solicitud #' . $id) . ' · ' . ($cotizacion['nombre_colegio'] ?? 'Institución'),
+            'admin/cotizaciones/' . $id . '/ver',
+            'cotizacion',
+            $id
+        );
 
         return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))->with('mensaje', 'Solicitud marcada en revisión.');
     }

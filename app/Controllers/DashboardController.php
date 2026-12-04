@@ -30,11 +30,15 @@ class DashboardController extends BaseController
         $finAnterior = $inicio->modify('-1 day')->setTime(23, 59, 59);
         $inicioAnterior = $finAnterior->modify('-' . ($diasPeriodo - 1) . ' days')->setTime(0, 0, 0);
 
+        // Las versiones reemplazadas se conservan en el historial, pero no
+        // cuentan como documentos nuevos del periodo ni distorsionan el gráfico.
         $documentosPeriodo = (int) $db->table('solicitudes_cotizacion')
+            ->where('estado !=', CotizacionModel::ESTADO_REEMPLAZADA)
             ->where('created_at >=', $inicio->format('Y-m-d H:i:s'))
             ->where('created_at <=', $fin->format('Y-m-d H:i:s'))
             ->countAllResults();
         $documentosAnterior = (int) $db->table('solicitudes_cotizacion')
+            ->where('estado !=', CotizacionModel::ESTADO_REEMPLAZADA)
             ->where('created_at >=', $inicioAnterior->format('Y-m-d H:i:s'))
             ->where('created_at <=', $finAnterior->format('Y-m-d H:i:s'))
             ->countAllResults();
@@ -74,18 +78,24 @@ class DashboardController extends BaseController
         $ingresosCobrados = 0.0;
         foreach ($contratos as $contrato) {
             $estadoContrato = mb_strtolower(trim((string) ($contrato['estado_contrato'] ?? 'activo')));
-            if (in_array($estadoContrato, ['cerrado', 'cerrada', 'finalizado', 'finalizada', 'anulado', 'anulada'], true)) {
+            $anulado = in_array($estadoContrato, ['anulado', 'anulada'], true);
+            if (! $anulado) {
+                // Los pagos de contratos cerrados siguen siendo ingresos reales.
+                $ingresosCobrados += (float) ($contrato['monto_pagado'] ?? 0);
+            }
+
+            if ($anulado || in_array($estadoContrato, ['cerrado', 'cerrada', 'finalizado', 'finalizada'], true)) {
                 continue;
             }
             $contratosActivos++;
             $montoContratado += (float) $contrato['monto_total'] + ($ajustesPorContrato[(int) $contrato['id']] ?? 0.0);
-            $ingresosCobrados += (float) ($contrato['monto_pagado'] ?? 0);
         }
 
         $estados = [
             'solicitudes' => (int) $db->table('solicitudes_cotizacion')
                 ->where('codigo_cotizacion', null)->countAllResults(),
             'borradores' => (int) $db->table('solicitudes_cotizacion')
+                ->where('codigo_cotizacion IS NOT NULL', null, false)
                 ->where('estado', CotizacionModel::ESTADO_BORRADOR)->countAllResults(),
             'enviadas' => $cotizacionesVigentes,
             'aceptadas' => (int) $db->table('solicitudes_cotizacion')
@@ -207,6 +217,7 @@ class DashboardController extends BaseController
         $conteo = [];
         foreach (db_connect()->table('solicitudes_cotizacion')
             ->select('created_at, codigo_cotizacion')
+            ->where('estado !=', CotizacionModel::ESTADO_REEMPLAZADA)
             ->where('created_at >=', $inicio->format('Y-m-d H:i:s'))
             ->where('created_at <=', $fin->format('Y-m-d H:i:s'))
             ->get()
@@ -252,6 +263,7 @@ class DashboardController extends BaseController
         $servicios = [];
         foreach (db_connect()->table('solicitudes_cotizacion')
             ->select('servicios_json')
+            ->where('estado !=', CotizacionModel::ESTADO_REEMPLAZADA)
             ->where('created_at >=', $inicio->format('Y-m-d H:i:s'))
             ->where('created_at <=', $fin->format('Y-m-d H:i:s'))
             ->get()

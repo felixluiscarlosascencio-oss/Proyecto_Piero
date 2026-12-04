@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Auditoria;
+use App\Libraries\Notificaciones;
 use App\Libraries\Text;
 use Config\Database;
 
@@ -128,6 +129,17 @@ class AuthController extends BaseController
         ]);
 
         session()->regenerate();
+
+        Auditoria::registrar('password_cambiada', 'usuario', $userId, [], $userId, (string) ($user['usuario'] ?? 'Usuario'));
+        Notificaciones::crear(
+            $userId,
+            'password_cambiada',
+            'Contraseña actualizada',
+            'Tu contraseña de acceso al panel fue actualizada correctamente.',
+            'admin/notificaciones',
+            'usuario',
+            $userId
+        );
 
         return redirect()->to(base_url('admin/dashboard'))->with('mensaje', 'Contraseña actualizada.');
     }

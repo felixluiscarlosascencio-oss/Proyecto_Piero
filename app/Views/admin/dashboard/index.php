@@ -98,7 +98,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
     <article class="panel metric-card">
         <div class="metric-heading"><span>Ingresos cobrados</span><i class="metric-icon icon-income" aria-hidden="true">S/</i></div>
         <strong>S/ <?= number_format($ingresosCobrados, 2) ?></strong>
-        <small>Solo contratos formalizados y activos</small>
+        <small>Pagos registrados en contratos no anulados</small>
     </article>
     <?php endif; ?>
 </div>
