@@ -2,16 +2,6 @@
 helper('contacto');
 
 $vistaServicios = service('request')->getGet('vista') === 'servicios';
-$opcionesServicio = [
-    'anuarios' => 'Anuarios',
-    'cuadros-inicial' => 'Cuadros Inicial',
-    'cuadros-primaria-secundaria' => 'Cuadros Primaria y Secundaria',
-];
-$opcionActiva = service('request')->getGet('opcion');
-
-if (! is_string($opcionActiva) || ! isset($opcionesServicio[$opcionActiva])) {
-    $opcionActiva = 'cuadros-inicial';
-}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -35,18 +25,7 @@ if (! is_string($opcionActiva) || ! isset($opcionesServicio[$opcionActiva])) {
 
             <nav class="menu" id="menu-principal" aria-label="Menú principal">
                 <a href="<?= base_url() ?>"<?= $vistaServicios ? '' : ' class="is-active"' ?>>Inicio</a>
-                <div class="menu-desplegable">
-                    <a href="<?= base_url() . '?vista=servicios#servicios' ?>" class="<?= $vistaServicios ? 'is-active' : '' ?>" aria-haspopup="true">
-                        Servicios <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                    </a>
-                    <div class="menu-submenu">
-                        <?php foreach ($opcionesServicio as $clave => $titulo): ?>
-                            <a href="<?= base_url() . '?vista=servicios&amp;opcion=' . $clave . '#servicios' ?>" class="<?= $vistaServicios && $opcionActiva === $clave ? 'is-active' : '' ?>"><?= esc($titulo) ?></a>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <a href="<?= base_url() . '#nosotros' ?>">Nosotros</a>
-                <a href="<?= base_url() . '#portafolio' ?>">Portafolio</a>
+                <a href="<?= base_url() . '?vista=servicios#servicios' ?>"<?= $vistaServicios ? ' class="is-active"' : '' ?>>Servicios</a>
                 <a href="<?= base_url() . '#cotizador' ?>">Cotización</a>
                 <?php if (session()->get('logged_in')): ?>
                     <div class="menu-admin">

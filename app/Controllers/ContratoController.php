@@ -87,6 +87,7 @@ class ContratoController extends BaseController
         $serviciosCatalogo = $db->tableExists('servicios')
             ? $db->table('servicios')
                 ->select('id, nombre_item, precio_interno')
+                ->where('activo', 1)
                 ->orderBy('nombre_item', 'ASC')
                 ->get()
                 ->getResultArray()
@@ -94,7 +95,7 @@ class ContratoController extends BaseController
 
         $costoInternoEstimado = null;
         if (AdminAccess::isAdmin()) {
-            $catalogo = (new ServicioModel())->select('id, nombre_item, precio_interno')->findAll();
+            $catalogo = (new ServicioModel())->select('id, nombre_item, precio_interno')->where('activo', 1)->findAll();
             $porId = [];
             $porNombre = [];
             foreach ($catalogo as $servicioCatalogo) {

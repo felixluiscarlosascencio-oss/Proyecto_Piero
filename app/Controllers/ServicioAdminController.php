@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Libraries\AdminAccess;
 use App\Libraries\Auditoria;
 use App\Libraries\Notificaciones;
+use App\Models\PortafolioModel;
 use App\Models\ServicioModel;
 use CodeIgniter\HTTP\Files\UploadedFile;
 use Throwable;
@@ -12,7 +13,6 @@ use Throwable;
 class ServicioAdminController extends BaseController
 {
     private const MAX_IMAGE_SIZE = 5242880;
-    private const MAX_IMAGES = 10;
 
     public function index()
     {
@@ -20,8 +20,28 @@ class ServicioAdminController extends BaseController
             return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
         }
 
+        $portafolios = (new PortafolioModel())
+            ->orderBy('orden', 'ASC')
+            ->orderBy('titulo', 'ASC')
+            ->findAll();
+        $nombres = [];
+        foreach ($portafolios as $portafolio) {
+            $nombres[(int) $portafolio['id']] = $portafolio['titulo'];
+        }
+
+        $servicios = (new ServicioModel())
+            ->orderBy('portafolio_id', 'ASC')
+            ->orderBy('orden', 'ASC')
+            ->orderBy('nombre_item', 'ASC')
+            ->findAll();
+        foreach ($servicios as &$servicio) {
+            $servicio['portafolio_titulo'] = $nombres[(int) ($servicio['portafolio_id'] ?? 0)] ?? null;
+        }
+        unset($servicio);
+
         return view('admin/servicios/index', [
-            'servicios' => (new ServicioModel())->orderBy('nombre_item', 'ASC')->findAll(),
+            'servicios'   => $servicios,
+            'portafolios' => $portafolios,
         ]);
     }
 
@@ -31,7 +51,10 @@ class ServicioAdminController extends BaseController
             return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
         }
 
-        return view('admin/servicios/form', ['servicio' => null]);
+        return view('admin/servicios/form', [
+            'servicio'    => null,
+            'portafolios' => $this->portafolios(),
+        ]);
     }
 
     public function crear()
@@ -43,23 +66,26 @@ class ServicioAdminController extends BaseController
         if (! $this->validarFormulario()) {
             return redirect()->back()->withInput()->with('error', implode(' ', $this->validator->getErrors()));
         }
+        if (! $this->portafolioValido()) {
+            return redirect()->back()->withInput()->with('error', 'Selecciona un portafolio válido.');
+        }
 
-        $imagenes = $this->guardarImagenes();
-        if ($imagenes === null) {
-            return redirect()->back()->withInput()->with('error', 'No se pudieron cargar las imágenes. Verifica que sean JPG, PNG o WebP de hasta 5 MB.');
+        $imagen = $this->guardarImagen();
+        if ($imagen === false) {
+            return redirect()->back()->withInput()->with('error', 'No se pudo cargar la imagen. Verifica que sea JPG, PNG o WebP de hasta 5 MB.');
         }
 
         $model = new ServicioModel();
         try {
-            $id = $model->insert($this->datosServicio($imagenes));
+            $id = $model->insert($this->datosServicio($imagen));
         } catch (Throwable $exception) {
-            $this->eliminarArchivos($imagenes);
+            $this->eliminarArchivo($imagen);
             log_message('error', 'Failed to create a service: ' . $exception->getMessage());
 
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar el servicio.');
         }
         if ($id === false) {
-            $this->eliminarArchivos($imagenes);
+            $this->eliminarArchivo($imagen);
 
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar el servicio: ' . implode(' ', $model->errors()));
         }
@@ -91,7 +117,10 @@ class ServicioAdminController extends BaseController
             return redirect()->to(base_url('admin/servicios'))->with('error', 'No se encontró el servicio.');
         }
 
-        return view('admin/servicios/form', ['servicio' => $servicio]);
+        return view('admin/servicios/form', [
+            'servicio'    => $servicio,
+            'portafolios' => $this->portafolios(),
+        ]);
     }
 
     public function actualizar(int $id)
@@ -108,46 +137,50 @@ class ServicioAdminController extends BaseController
         if (! $this->validarFormulario()) {
             return redirect()->back()->withInput()->with('error', implode(' ', $this->validator->getErrors()));
         }
+        if (! $this->portafolioValido()) {
+            return redirect()->back()->withInput()->with('error', 'Selecciona un portafolio válido.');
+        }
 
-        $galeriaActual = galeria_servicio($servicio['galeria_json'] ?? null);
-        $eliminar = $this->request->getPost('eliminar_imagenes');
-        $eliminar = is_array($eliminar) ? array_unique(array_map('intval', $eliminar)) : [];
-        $galeria = [];
-        $imagenesEliminadas = [];
-        foreach ($galeriaActual as $indice => $imagen) {
-            if (in_array($indice, $eliminar, true)) {
-                $imagenesEliminadas[] = $imagen;
+        $imagenAnterior = trim((string) ($servicio['imagen'] ?? ''));
+        $imagen = $this->guardarImagen();
+        if ($imagen === false) {
+            return redirect()->back()->withInput()->with('error', 'No se pudo cargar la imagen. Verifica que sea JPG, PNG o WebP de hasta 5 MB.');
+        }
+        $limpiarGaleria = false;
+        if ($imagen === null) {
+            if ($this->request->getPost('eliminar_imagen')) {
+                $imagen = null;
+                $limpiarGaleria = true;
             } else {
-                $galeria[] = $imagen;
+                $imagen = $imagenAnterior;
             }
+        } elseif ($imagen !== $imagenAnterior) {
+            $limpiarGaleria = true;
         }
 
-        $imagenesNuevas = $this->guardarImagenes();
-        if ($imagenesNuevas === null) {
-            return redirect()->back()->withInput()->with('error', 'No se pudieron cargar las imágenes. Verifica que sean JPG, PNG o WebP de hasta 5 MB.');
-        }
-        $galeria = array_values(array_merge($galeria, $imagenesNuevas));
-        if (count($galeria) > self::MAX_IMAGES) {
-            $this->eliminarArchivos($imagenesNuevas);
-
-            return redirect()->back()->withInput()->with('error', 'La galería admite un máximo de 10 imágenes.');
+        $datos = $this->datosServicio($imagen);
+        if ($limpiarGaleria) {
+            $datos['galeria_json'] = '[]';
         }
 
         try {
-            $actualizado = $model->update($id, $this->datosServicio($galeria));
+            $actualizado = $model->update($id, $datos);
         } catch (Throwable $exception) {
-            $this->eliminarArchivos($imagenesNuevas);
+            $this->eliminarArchivo($imagen);
             log_message('error', 'Failed to update service ' . $id . ': ' . $exception->getMessage());
 
             return redirect()->back()->withInput()->with('error', 'No se pudo actualizar el servicio.');
         }
         if (! $actualizado) {
-            $this->eliminarArchivos($imagenesNuevas);
+            $this->eliminarArchivo($imagen === $imagenAnterior ? null : $imagen);
 
             return redirect()->back()->withInput()->with('error', 'No se pudo actualizar el servicio: ' . implode(' ', $model->errors()));
         }
 
-        $this->eliminarArchivos($imagenesEliminadas);
+        if ($imagen !== $imagenAnterior) {
+            $this->eliminarArchivo($imagenAnterior);
+        }
+
         Auditoria::registrar('servicio_actualizado', 'servicio', $id, [
             'nombre' => $this->request->getPost('nombre_item'),
         ]);
@@ -186,7 +219,7 @@ class ServicioAdminController extends BaseController
             return redirect()->to(base_url('admin/servicios'))->with('error', 'No se pudo eliminar el servicio porque está asociado a otros registros.');
         }
 
-        $this->eliminarArchivos(galeria_servicio($servicio['galeria_json'] ?? null));
+        $this->eliminarArchivo($servicio['imagen'] ?? null);
         Auditoria::registrar('servicio_eliminado', 'servicio', $id, [
             'nombre' => $servicio['nombre_item'],
         ]);
@@ -203,6 +236,17 @@ class ServicioAdminController extends BaseController
         return redirect()->to(base_url('admin/servicios'))->with('mensaje', 'Servicio eliminado correctamente.');
     }
 
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function portafolios(): array
+    {
+        return (new PortafolioModel())
+            ->orderBy('orden', 'ASC')
+            ->orderBy('titulo', 'ASC')
+            ->findAll();
+    }
+
     private function validarFormulario(): bool
     {
         return $this->validate([
@@ -211,14 +255,30 @@ class ServicioAdminController extends BaseController
             'detalle_largo'      => 'permit_empty|string|max_length[16000]',
             'etiqueta_destacada' => 'permit_empty|string|max_length[100]',
             'precio_interno'     => 'required|numeric|greater_than_equal_to[0]|less_than_equal_to[99999999.99]',
+            'nivel'              => 'permit_empty|in_list[Inicial,Primaria,Secundaria,General]',
+            'portafolio_id'      => 'permit_empty|integer',
+            'orden'              => 'permit_empty|integer',
         ]);
     }
 
+    private function portafolioValido(): bool
+    {
+        $id = $this->request->getPost('portafolio_id');
+        if ($id === null || $id === '') {
+            return true;
+        }
+        $id = filter_var($id, FILTER_VALIDATE_INT);
+        if ($id === false || $id < 1) {
+            return false;
+        }
+
+        return (new PortafolioModel())->find($id) !== null;
+    }
+
     /**
-     * @param list<string> $galeria
      * @return array<string, mixed>
      */
-    private function datosServicio(array $galeria): array
+    private function datosServicio(?string $imagen): array
     {
         $texto = function (string $campo): ?string {
             $valor = $this->request->getPost($campo);
@@ -230,77 +290,79 @@ class ServicioAdminController extends BaseController
             return $valor === '' ? null : $valor;
         };
 
+        $portafolioId = $this->request->getPost('portafolio_id');
+        $portafolioId = $portafolioId === null || $portafolioId === ''
+            ? null
+            : (int) filter_var($portafolioId, FILTER_VALIDATE_INT);
+
+        $nivel = $texto('nivel');
+
         return [
             'nombre_item'        => trim((string) $this->request->getPost('nombre_item')),
             'descripcion'        => $texto('descripcion'),
             'detalle_largo'      => $texto('detalle_largo'),
-            'galeria_json'       => json_encode($galeria, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             'etiqueta_destacada' => $texto('etiqueta_destacada'),
             'precio_interno'     => number_format((float) $this->request->getPost('precio_interno'), 2, '.', ''),
+            'portafolio_id'      => $portafolioId,
+            'nivel'              => $nivel,
+            'imagen'             => $imagen,
+            'activo'             => $this->request->getPost('activo') ? 1 : 0,
+            'orden'              => (int) ($this->request->getPost('orden') ?? 0),
         ];
     }
 
     /**
-     * @return list<string>|null
+     * @return string|false|null Ruta relativa, false si hubo error, null si no se subió archivo.
      */
-    private function guardarImagenes(): ?array
+    private function guardarImagen(): string|false|null
     {
-        $archivos = $this->request->getFileMultiple('galeria') ?? [];
-        $archivos = array_values(array_filter($archivos, static fn ($archivo): bool => $archivo instanceof UploadedFile && $archivo->getError() !== UPLOAD_ERR_NO_FILE));
-        if (count($archivos) > self::MAX_IMAGES) {
+        $archivo = $this->request->getFile('imagen');
+        if (! $archivo instanceof UploadedFile || $archivo->getError() === UPLOAD_ERR_NO_FILE) {
             return null;
+        }
+
+        if (! $archivo->isValid()
+            || $archivo->getSize() > self::MAX_IMAGE_SIZE
+            || ! in_array($archivo->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            return false;
         }
 
         $destino = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'servicios';
         if (! is_dir($destino) && ! mkdir($destino, 0755, true) && ! is_dir($destino)) {
-            log_message('error', 'Could not create the public service gallery directory.');
+            log_message('error', 'Could not create the public service image directory.');
 
-            return null;
+            return false;
         }
 
-        $guardadas = [];
-        foreach ($archivos as $archivo) {
-            if (! $archivo->isValid()
-                || $archivo->getSize() > self::MAX_IMAGE_SIZE
-                || ! in_array($archivo->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true)) {
-                $this->eliminarArchivos($guardadas);
+        $nombre = $archivo->getRandomName();
+        try {
+            $archivo->move($destino, $nombre);
+        } catch (Throwable $exception) {
+            log_message('error', 'Failed to move a service image: ' . $exception->getMessage());
 
-                return null;
-            }
-
-            $nombre = $archivo->getRandomName();
-            try {
-                $archivo->move($destino, $nombre);
-            } catch (Throwable $exception) {
-                log_message('error', 'Failed to move a service gallery image: ' . $exception->getMessage());
-                $this->eliminarArchivos($guardadas);
-
-                return null;
-            }
-            $guardadas[] = 'uploads/servicios/' . $nombre;
+            return false;
         }
 
-        return $guardadas;
+        return 'uploads/servicios/' . $nombre;
     }
 
-    /**
-     * @param list<string> $imagenes
-     */
-    private function eliminarArchivos(array $imagenes): void
+    private function eliminarArchivo(?string $imagen): void
     {
-        foreach ($imagenes as $imagen) {
-            $prefijo = 'uploads/servicios/';
-            if (! str_starts_with($imagen, $prefijo)) {
-                continue;
-            }
-            $nombre = substr($imagen, strlen($prefijo));
-            if ($nombre === '' || basename($nombre) !== $nombre) {
-                continue;
-            }
-            $ruta = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'servicios' . DIRECTORY_SEPARATOR . $nombre;
-            if (is_file($ruta) && ! unlink($ruta)) {
-                log_message('error', 'Could not remove service gallery image: ' . $ruta);
-            }
+        if (! is_string($imagen) || $imagen === '') {
+            return;
+        }
+
+        $prefijo = 'uploads/servicios/';
+        if (! str_starts_with($imagen, $prefijo)) {
+            return;
+        }
+        $nombre = substr($imagen, strlen($prefijo));
+        if ($nombre === '' || basename($nombre) !== $nombre) {
+            return;
+        }
+        $ruta = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'servicios' . DIRECTORY_SEPARATOR . $nombre;
+        if (is_file($ruta) && ! unlink($ruta)) {
+            log_message('error', 'Could not remove service image: ' . $ruta);
         }
     }
 }

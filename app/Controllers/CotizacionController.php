@@ -1012,6 +1012,7 @@ class CotizacionController extends BaseController
     {
         return (new ServicioModel())
             ->select('id, nombre_item, descripcion, precio_interno')
+            ->where('activo', 1)
             ->orderBy('nombre_item', 'ASC')
             ->findAll();
     }

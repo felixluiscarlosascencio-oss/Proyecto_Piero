@@ -188,6 +188,7 @@ class CatalogoServicios
     {
         return (new ServicioModel())
             ->select('id, nombre_item, descripcion, precio_interno')
+            ->where('activo', 1)
             ->whereIn('id', $ids)
             ->findAll();
     }

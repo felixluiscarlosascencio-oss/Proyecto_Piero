@@ -49,6 +49,13 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->post('solicitudes/(:num)/aprobar', 'SolicitudAdminController::resolver/$1/aprobar', ['filter' => 'auth:admin']);
     $routes->post('solicitudes/(:num)/denegar', 'SolicitudAdminController::resolver/$1/denegar', ['filter' => 'auth:admin']);
 
+    $routes->get('portafolios', 'PortafolioAdminController::index', ['filter' => 'auth:admin']);
+    $routes->get('portafolios/nuevo', 'PortafolioAdminController::nuevo', ['filter' => 'auth:admin']);
+    $routes->post('portafolios', 'PortafolioAdminController::crear', ['filter' => 'auth:admin']);
+    $routes->get('portafolios/(:num)/editar', 'PortafolioAdminController::editar/$1', ['filter' => 'auth:admin']);
+    $routes->post('portafolios/(:num)', 'PortafolioAdminController::actualizar/$1', ['filter' => 'auth:admin']);
+    $routes->post('portafolios/(:num)/eliminar', 'PortafolioAdminController::eliminar/$1', ['filter' => 'auth:admin']);
+
     $routes->get('servicios', 'ServicioAdminController::index', ['filter' => 'auth:admin']);
     $routes->get('servicios/nuevo', 'ServicioAdminController::nuevo', ['filter' => 'auth:admin']);
     $routes->post('servicios', 'ServicioAdminController::crear', ['filter' => 'auth:admin']);

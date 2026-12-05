@@ -161,10 +161,6 @@ input[type="checkbox"] { accent-color: #121214; width: auto; }
 .quote-create-form [name="cantidad_estudiantes"] { width: 8ch; }
 .quote-create-form [name="telefono_contacto"] { width: 11ch; }
 .quote-create-form { margin-left: auto; margin-right: auto; max-width: 850px; width: 100%; }
-.service-modal .modal-content { height: 70vh; max-height: 70vh; overflow: hidden; }
-.service-modal .service-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.service-modal .modal-body { flex: 1; min-height: 0; overflow-y: auto; }
-.service-modal .modal-footer { flex-shrink: 0; }
 .service-long-detail { height: 140px; max-height: 70vh; overflow-y: auto; resize: vertical; }
 .service-image-picker { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; }
 .service-image-picker .button { margin: 0; }
@@ -178,9 +174,6 @@ input[type="checkbox"] { accent-color: #121214; width: auto; }
 .service-admin-card h2, .service-admin-card p { overflow-wrap: anywhere; word-break: normal; }
 .service-admin-gallery { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); margin: 12px 0; }
 .service-admin-gallery img { aspect-ratio: 1; border-radius: 5px; object-fit: cover; width: 100%; }
-.service-gallery-item { align-items: center; display: grid; gap: 5px; min-width: 0; }
-.service-gallery-item label { align-items: center; display: flex; font-size: 12px; gap: 5px; }
-.service-gallery-item input[type="checkbox"] { width: auto; }
 .service-price-field { color: var(--admin-muted); display: grid; font-size: 12px; gap: 5px; max-width: 240px; min-width: 0; }
 .service-selection-row .service-price-field { grid-column: 1 / -1; max-width: none; }
 .internal-cost-summary { border-left: 5px solid var(--admin-accent); margin-bottom: 18px; }
@@ -603,3 +596,15 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
     .notification-item { align-items: flex-start; flex-direction: column; }
     .notification-popover { position: fixed; left: 12px; right: 12px; top: 70px; width: auto; }
 }
+
+/* ---------- Portafolios y servicios ---------- */
+.portfolio-admin-head { align-items: flex-start; display: flex; gap: 10px; justify-content: space-between; }
+.portfolio-admin-head h2 { margin: 0; }
+.checkbox-field { align-items: center; display: flex; flex-direction: row; gap: 8px; }
+.checkbox-field input { width: auto; }
+.form-actions { justify-content: flex-end; margin-top: 18px; }
+.portfolio-form-panel, .service-form-panel, .portfolio-services-panel { max-width: 980px; }
+.portfolio-services-panel { margin-top: 18px; }
+.service-current-image { align-items: center; display: flex; gap: 14px; margin-top: 14px; }
+.service-current-image img { border-radius: 8px; height: 90px; object-fit: cover; width: 120px; }
+.service-form-panel .form-grid textarea { min-height: 110px; }

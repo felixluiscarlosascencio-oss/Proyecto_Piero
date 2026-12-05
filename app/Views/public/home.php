@@ -3,85 +3,12 @@
 <?php
 $vistaServicios = service('request')->getGet('vista') === 'servicios';
 
-$tabsServicio = [
-    'cuadros-inicial' => 'Cuadros Inicial',
-    'cuadros-primaria-secundaria' => 'Cuadros Primaria y Secundaria',
-    'anuarios' => 'Anuarios 2026',
-];
-
-$opcionActiva = service('request')->getGet('opcion');
-if (! is_string($opcionActiva) || ! isset($tabsServicio[$opcionActiva])) {
-    $opcionActiva = 'cuadros-inicial';
-}
-
-$detallesServicio = [
-    'cuadros-inicial' => [
-        'badge' => 'Inicial 2026',
-        'marca' => 'Super Biomadera 3D',
-        'modelo' => 'CAPY PRINCESS',
-        'eyebrow' => 'Portafolio Cuadros Inicial',
-        'titulo' => 'Cuadros Promoción Inicial 2026',
-        'descripcion' => 'Modelos exclusivos en Super Biomadera 3D, Cuadro giratorio y Arte Glass con temáticas infantiles personalizadas para tu aula.',
-        'items' => [
-            'Piezas en relieve 3D con acabado ultra brillo',
-            'Incluye foto con toga, foto familiar y foto grupal',
-            'Temáticas: Capy Princess, Supercapy, Mariposa, Robots y más',
-        ],
-        'beneficios' => 'Beneficios Inicial',
-        'imagen' => '',
-    ],
-    'cuadros-primaria-secundaria' => [
-        'badge' => 'Cuadros Primaria y Secundaria',
-        'marca' => '',
-        'modelo' => '',
-        'eyebrow' => '',
-        'titulo' => '',
-        'descripcion' => '',
-        'items' => [],
-        'beneficios' => 'Beneficios',
-        'imagen' => '',
-    ],
-    'anuarios' => [
-        'badge' => 'Anuarios 2026',
-        'marca' => '',
-        'modelo' => '',
-        'eyebrow' => '',
-        'titulo' => '',
-        'descripcion' => '',
-        'items' => [],
-        'beneficios' => 'Beneficios',
-        'imagen' => '',
-    ],
-];
-
-$detalle = $detallesServicio[$opcionActiva];
-
-$ofrecemos = [
-    '02 locaciones (colegio y parque o playa). NO INCLUYE MOVILIDAD DEL PERSONAL EN SESIÓN EXTERIOR.',
-    'Duración de sesión de fotos aprox. 02 horas (varía de acuerdo a la cantidad de alumnos).',
-    'Toga para foto personalizada, NO PARA FOTO GRUPAL.',
-];
-
-$obsequios = [
-    'CUADRO FOTOGRAMA PARA DOCENTE.',
-    'REEL DEL VIDEO DETRÁS DE CÁMARA, SÓLO APLICA SI TU SESIÓN DE FOTOS ES ANTES DE OCTUBRE.',
-    'DRIVE DE TODAS LAS FOTOS QUE SE TOMAN, RECLAMAR AL MOMENTO DE ENTREGA DE PRODUCTO FINAL.',
-];
-
 $condiciones = [
     'El CONTRATO ES CON UNA PERSONA ENCARGADA O COMITÉ DE AULA, la cancelación y entrega del producto se hará solo con la persona con la que se firma el contrato.',
     'La APROBACIÓN DEL DISEÑO FINAL QUEDA A RESPONSABILIDAD DEL CLIENTE, POR ESO SE PIDE REVISAR EL MATERIAL DIGITAL ENVIADO para evitar inconvenientes.',
     'Si ALGUIEN NO PUEDE ESTAR PRESENTE EN LA SESIÓN FOTOGRÁFICA SE DA LA ÚNICA OPCIÓN DE HACER LAS FOTOS EN ESTUDIO, PREVIA COORDINACIÓN TANTO DE PARTE DEL CONTRATANTE COMO DE NUESTRA EMPRESA.',
     'entrega de FOTOS DIGITALES NO IMPRESAS AL FINAL DEL TRABAJO, reclamar al momento de entrega del producto final, el enlace drive. Para obtener el drive impreso tendrás la obligación de acercarse a nuestras oficinas para poder obtener un contrato personal y poder subir su video.',
     'Si tiene contrato de filmación con nosotros, la entrega de éste es después de un mes de realizado el evento aproximadamente, previa coordinación del contratante con nuestra empresa.',
-];
-
-// PORTAFOLIO: pega aquí las URLs públicas de Google Drive cuando el dueño las entregue.
-// Deja 'url' vacío para ocultar esa tarjeta. No se suben imágenes al servidor.
-$trabajos = [
-    ['titulo' => 'Promoción 2026',          'tipo' => 'Anuario',           'descripcion' => 'Anuario de promoción y sesión de fotos.',        'url' => ''],
-    ['titulo' => 'Graduación de inicial',   'tipo' => 'Cuadro',            'descripcion' => 'Cuadro de graduación personalizado.',           'url' => ''],
-    ['titulo' => 'Promoción de primaria',   'tipo' => 'Fotografía y video', 'descripcion' => 'Cobertura de actuación y promoción escolar.', 'url' => ''],
 ];
 ?>
 
@@ -158,72 +85,121 @@ $trabajos = [
         </div>
     </div>
 </section>
-
 <?php endif; ?>
 
 <?php if ($vistaServicios): ?>
 <section class="seccion seccion--servicios" id="servicios">
     <div class="contenedor">
+        <span class="seccion-etiqueta">Catálogo 2026</span>
         <h2>Nuestros servicios</h2>
-        <p class="servicios-intro">Explora nuestros modelos de cuadros y anuarios 2026 por nivel educativo, elige tu favorito y solicita una cotización personalizada para tu promoción.</p>
+        <p class="servicios-intro">Explora nuestros modelos de cuadros y anuarios por nivel educativo, elige tu favorito y solicita una cotización personalizada para tu promoción.</p>
 
-        <nav class="servicios-tabs" aria-label="Tipos de servicio">
-            <?php foreach ($tabsServicio as $clave => $titulo): ?>
-                <a class="servicios-tab<?= $opcionActiva === $clave ? ' is-active' : '' ?>"
-                   href="<?= base_url() . '?vista=servicios&opcion=' . $clave . '#servicios' ?>"
-                   <?= $opcionActiva === $clave ? 'aria-current="page"' : '' ?>><?= esc($titulo) ?></a>
+        <?php if ($portafolios === []): ?>
+            <p class="servicio-vacio">Estamos actualizando nuestro catálogo. Contáctanos para recibir información.</p>
+        <?php else: ?>
+            <?php foreach ($portafolios as $portafolio): ?>
+                <article class="servicios-grupo" id="portafolio-<?= (int) $portafolio['id'] ?>">
+                    <header class="servicios-grupo__head">
+                        <div>
+                            <span class="servicios-grupo__eyebrow">Portafolio</span>
+                            <h3><?= esc($portafolio['titulo']) ?></h3>
+                        </div>
+                        <a class="boton boton--ghost" href="<?= base_url() . '#cotizador' ?>">Cotizar este nivel</a>
+                    </header>
+
+                    <div class="servicios-grid">
+                        <?php if ($portafolio['servicios'] === []): ?>
+                            <p class="servicio-vacio">Aún no hay modelos cargados en este portafolio.</p>
+                        <?php else: ?>
+                            <?php foreach ($portafolio['servicios'] as $servicio): ?>
+                                <?php $imagen = imagen_servicio($servicio); ?>
+                                <article class="servicio-card-publico">
+                                    <div class="servicio-card-publico__media">
+                                        <?php if ($imagen !== ''): ?>
+                                            <img src="<?= esc(base_url(ltrim($imagen, '/')), 'url') ?>" alt="<?= esc($servicio['nombre_item'], 'attr') ?>" loading="lazy">
+                                        <?php else: ?>
+                                            <i class="fa-solid fa-camera-retro" aria-hidden="true"></i>
+                                        <?php endif; ?>
+                                        <?php if (! empty($servicio['etiqueta_destacada'])): ?>
+                                            <span class="servicio-card-publico__etiqueta"><?= esc($servicio['etiqueta_destacada']) ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="servicio-card-publico__body">
+                                        <h4><?= esc($servicio['nombre_item']) ?></h4>
+                                        <?php if (! empty($servicio['descripcion'])): ?>
+                                            <p><?= esc($servicio['descripcion']) ?></p>
+                                        <?php endif; ?>
+                                    </div>
+                                </article>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="servicios-paneles">
+                        <article class="panel-claro">
+                            <span class="panel-etiqueta"><?= esc($portafolio['titulo']) ?></span>
+                            <h4><i class="fa-regular fa-image" aria-hidden="true"></i> Te ofrecemos</h4>
+                            <?php if ($portafolio['te_ofrecemos_lista'] === []): ?>
+                                <p class="panel-vacio">Información pendiente de completar.</p>
+                            <?php else: ?>
+                                <ul>
+                                    <?php foreach ($portafolio['te_ofrecemos_lista'] as $item): ?><li><?= esc($item) ?></li><?php endforeach; ?>
+                                </ul>
+                            <?php endif; ?>
+                        </article>
+                        <article class="panel-oscuro">
+                            <span class="panel-etiqueta">Beneficios</span>
+                            <h4><i class="fa-solid fa-gift" aria-hidden="true"></i> Obsequios</h4>
+                            <?php if ($portafolio['obsequios_lista'] === []): ?>
+                                <p class="panel-vacio">Información pendiente de completar.</p>
+                            <?php else: ?>
+                                <ul>
+                                    <?php foreach ($portafolio['obsequios_lista'] as $item): ?>
+                                        <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span><?= esc($item) ?></span></li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            <?php endif; ?>
+                            <div class="panel-oscuro__pie">
+                                <span>¿Listo para reservar fecha?</span>
+                                <a class="boton" href="<?= base_url() . '#cotizador' ?>">Cotizar ahora</a>
+                            </div>
+                        </article>
+                    </div>
+                </article>
             <?php endforeach; ?>
-        </nav>
+        <?php endif; ?>
 
-        <article class="servicio-principal">
-            <div class="servicio-principal__visual">
-                <span class="servicio-visual__badge"><?= esc($detalle['badge']) ?></span>
-                <?php if ($detalle['imagen'] !== ''): ?>
-                    <img class="servicio-visual__img" src="<?= esc($detalle['imagen'], 'url') ?>" alt="<?= esc($detalle['titulo'] ?: $tabsServicio[$opcionActiva]) ?>" loading="lazy">
-                <?php else: ?>
-                    <i class="fa-solid fa-camera-retro servicio-visual__icono" aria-hidden="true"></i>
-                    <?php if ($detalle['marca'] !== ''): ?><span class="servicio-visual__marca"><?= esc($detalle['marca']) ?></span><?php endif; ?>
-                    <?php if ($detalle['modelo'] !== ''): ?><strong class="servicio-visual__modelo"><?= esc($detalle['modelo']) ?></strong><?php endif; ?>
-                <?php endif; ?>
-            </div>
-            <div class="servicio-principal__info">
-                <?php if ($detalle['eyebrow'] !== ''): ?><span class="servicio-principal__eyebrow"><?= esc($detalle['eyebrow']) ?></span><?php endif; ?>
-                <h3><?= esc($detalle['titulo'] ?: $tabsServicio[$opcionActiva]) ?></h3>
-                <?php if ($detalle['descripcion'] !== ''): ?><p><?= esc($detalle['descripcion']) ?></p><?php endif; ?>
-                <?php if ($detalle['items'] !== []): ?>
-                    <ul class="servicio-principal__lista">
-                        <?php foreach ($detalle['items'] as $item): ?><li><?= esc($item) ?></li><?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
-                <div class="servicio-principal__pie">
-                    <span>Cotización personalizada por aula</span>
-                    <a class="boton" href="<?= base_url() . '#cotizador' ?>">Solicitar cotización <span aria-hidden="true">&rarr;</span></a>
-                </div>
-            </div>
-        </article>
-
-        <div class="servicios-paneles">
-            <article class="panel-claro">
-                <span class="panel-etiqueta"><?= esc($tabsServicio[$opcionActiva]) ?></span>
-                <h3><i class="fa-regular fa-image" aria-hidden="true"></i> Te ofrecemos</h3>
-                <ul>
-                    <?php foreach ($ofrecemos as $item): ?><li><?= esc($item) ?></li><?php endforeach; ?>
-                </ul>
-            </article>
-            <article class="panel-oscuro">
-                <span class="panel-etiqueta"><?= esc($detalle['beneficios']) ?></span>
-                <h3><i class="fa-solid fa-gift" aria-hidden="true"></i> Obsequios:</h3>
-                <ul>
-                    <?php foreach ($obsequios as $item): ?>
-                        <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span><?= esc($item) ?></span></li>
+        <?php if ($serviciosIndividuales !== []): ?>
+            <article class="servicios-grupo">
+                <header class="servicios-grupo__head">
+                    <div>
+                        <span class="servicios-grupo__eyebrow">Adicionales</span>
+                        <h3>Servicios individuales</h3>
+                    </div>
+                </header>
+                <div class="servicios-grid">
+                    <?php foreach ($serviciosIndividuales as $servicio): ?>
+                        <?php $imagen = imagen_servicio($servicio); ?>
+                        <article class="servicio-card-publico">
+                            <div class="servicio-card-publico__media">
+                                <?php if ($imagen !== ''): ?>
+                                    <img src="<?= esc(base_url(ltrim($imagen, '/')), 'url') ?>" alt="<?= esc($servicio['nombre_item'], 'attr') ?>" loading="lazy">
+                                <?php else: ?>
+                                    <i class="fa-solid fa-camera-retro" aria-hidden="true"></i>
+                                <?php endif; ?>
+                                <?php if (! empty($servicio['etiqueta_destacada'])): ?>
+                                    <span class="servicio-card-publico__etiqueta"><?= esc($servicio['etiqueta_destacada']) ?></span>
+                                <?php endif; ?>
+                            </div>
+                            <div class="servicio-card-publico__body">
+                                <h4><?= esc($servicio['nombre_item']) ?></h4>
+                                <?php if (! empty($servicio['descripcion'])): ?><p><?= esc($servicio['descripcion']) ?></p><?php endif; ?>
+                            </div>
+                        </article>
                     <?php endforeach; ?>
-                </ul>
-                <div class="panel-oscuro__pie">
-                    <span>¿Listo para reservar fecha?</span>
-                    <a class="boton" href="<?= base_url() . '#cotizador' ?>">Cotizar ahora</a>
                 </div>
             </article>
-        </div>
+        <?php endif; ?>
 
         <article class="condiciones">
             <h3><span aria-hidden="true"></span>Condiciones</h3>
@@ -238,28 +214,6 @@ $trabajos = [
 <?php endif; ?>
 
 <?php if (! $vistaServicios): ?>
-<section class="seccion seccion--suave" id="portafolio">
-    <div class="contenedor">
-        <h2>Trabajos y portafolio</h2>
-        <p class="seccion-intro">Una selección de nuestros trabajos. Abre cada enlace de Google Drive para ver el material completo.</p>
-        <?php $trabajosVisibles = array_filter($trabajos, static fn ($t) => trim((string) ($t['url'] ?? '')) !== ''); ?>
-        <?php if ($trabajosVisibles === []): ?>
-            <p class="portafolio-vacio">Estamos preparando esta galería. Muy pronto podrás ver nuestros trabajos aquí.</p>
-        <?php else: ?>
-            <div class="tarjetas">
-                <?php foreach ($trabajosVisibles as $trabajo): ?>
-                    <article class="tarjeta trabajo-card">
-                        <span class="trabajo-tipo"><?= esc($trabajo['tipo']) ?></span>
-                        <h3><?= esc($trabajo['titulo']) ?></h3>
-                        <p><?= esc($trabajo['descripcion']) ?></p>
-                        <a class="boton trabajo-enlace" href="<?= esc($trabajo['url'], 'url') ?>" target="_blank" rel="noopener noreferrer">Ver en Google Drive</a>
-                    </article>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
-    </div>
-</section>
-
 <section class="seccion" id="cotizador">
     <div class="contenedor">
         <div class="cotizador-encabezado">
@@ -311,10 +265,22 @@ $trabajos = [
                     <?php if ($servicios !== []): ?>
                         <div class="form-group form-group--wide">
                             <label for="servicios">Servicios a incluir</label>
-                            <select class="form-control" id="servicios" name="servicios[]" multiple size="<?= max(2, min(4, count($servicios))) ?>" required>
-                                <?php foreach ($servicios as $servicio): ?>
-                                    <option value="<?= (int) $servicio['id'] ?>"><?= esc($servicio['nombre_item']) ?></option>
+                            <select class="form-control" id="servicios" name="servicios[]" multiple size="<?= max(2, min(5, count($servicios))) ?>" required>
+                                <?php foreach ($portafolios as $portafolio): ?>
+                                    <?php if ($portafolio['servicios'] === []) { continue; } ?>
+                                    <optgroup label="<?= esc($portafolio['titulo'], 'attr') ?>">
+                                        <?php foreach ($portafolio['servicios'] as $servicio): ?>
+                                            <option value="<?= (int) $servicio['id'] ?>"><?= esc($servicio['nombre_item']) ?></option>
+                                        <?php endforeach; ?>
+                                    </optgroup>
                                 <?php endforeach; ?>
+                                <?php if ($serviciosIndividuales !== []): ?>
+                                    <optgroup label="Servicios individuales">
+                                        <?php foreach ($serviciosIndividuales as $servicio): ?>
+                                            <option value="<?= (int) $servicio['id'] ?>"><?= esc($servicio['nombre_item']) ?></option>
+                                        <?php endforeach; ?>
+                                    </optgroup>
+                                <?php endif; ?>
                             </select>
                         </div>
                     <?php endif; ?>
