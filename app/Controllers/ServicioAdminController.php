@@ -28,6 +28,7 @@ class ServicioAdminController extends BaseController
         }
 
         $servicios = (new ServicioModel())
+            ->where('portafolio_id >', 0)
             ->orderBy('portafolio_id', 'ASC')
             ->orderBy('orden', 'ASC')
             ->orderBy('nombre_item', 'ASC')
@@ -35,16 +36,11 @@ class ServicioAdminController extends BaseController
 
         $conteos = [];
         $porPortafolio = [];
-        $adicionales = [];
         foreach ($servicios as &$servicio) {
             $idPortafolio = (int) ($servicio['portafolio_id'] ?? 0);
             $servicio['portafolio_titulo'] = $nombres[$idPortafolio] ?? null;
-            if ($idPortafolio > 0) {
-                $porPortafolio[$idPortafolio][] = $servicio;
-                $conteos[$idPortafolio] = ($conteos[$idPortafolio] ?? 0) + 1;
-            } else {
-                $adicionales[] = $servicio;
-            }
+            $porPortafolio[$idPortafolio][] = $servicio;
+            $conteos[$idPortafolio] = ($conteos[$idPortafolio] ?? 0) + 1;
         }
         unset($servicio);
 
@@ -54,10 +50,9 @@ class ServicioAdminController extends BaseController
         unset($portafolio);
 
         return view('admin/servicios/index', [
-            'servicios'             => $servicios,
-            'portafolios'           => $portafolios,
+            'servicios'              => $servicios,
+            'portafolios'            => $portafolios,
             'serviciosPorPortafolio' => $porPortafolio,
-            'serviciosAdicionales'  => $adicionales,
         ]);
     }
 
@@ -272,9 +267,11 @@ class ServicioAdminController extends BaseController
             'descripcion'        => 'permit_empty|string|max_length[16000]',
             'detalle_largo'      => 'permit_empty|string|max_length[16000]',
             'etiqueta_destacada' => 'permit_empty|string|max_length[100]',
+            'medida'             => 'permit_empty|string|max_length[100]',
+            'formato'            => 'permit_empty|string|max_length[100]',
             'precio_interno'     => 'required|numeric|greater_than_equal_to[0]|less_than_equal_to[99999999.99]',
             'nivel'              => 'permit_empty|in_list[Inicial,Primaria,Secundaria,General]',
-            'portafolio_id'      => 'permit_empty|integer',
+            'portafolio_id'      => 'required|integer|greater_than[0]',
             'orden'              => 'permit_empty|integer',
         ]);
     }
@@ -283,7 +280,7 @@ class ServicioAdminController extends BaseController
     {
         $id = $this->request->getPost('portafolio_id');
         if ($id === null || $id === '') {
-            return true;
+            return false;
         }
         $id = filter_var($id, FILTER_VALIDATE_INT);
         if ($id === false || $id < 1) {
@@ -320,6 +317,8 @@ class ServicioAdminController extends BaseController
             'descripcion'        => $texto('descripcion'),
             'detalle_largo'      => $texto('detalle_largo'),
             'etiqueta_destacada' => $texto('etiqueta_destacada'),
+            'medida'             => $texto('medida'),
+            'formato'            => $texto('formato'),
             'precio_interno'     => number_format((float) $this->request->getPost('precio_interno'), 2, '.', ''),
             'portafolio_id'      => $portafolioId,
             'nivel'              => $nivel,

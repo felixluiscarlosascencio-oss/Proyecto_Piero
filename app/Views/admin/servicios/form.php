@@ -25,7 +25,7 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
 <div class="page-heading">
     <div>
         <h1><?= $servicio === null ? 'Nuevo servicio' : 'Editar servicio' ?></h1>
-        <p>Es un modelo del catálogo. Asígnalo a un portafolio o déjalo como servicio adicional.</p>
+        <p>Asigna el modelo a un portafolio del catálogo.</p>
     </div>
     <a class="button secondary" href="<?= base_url('admin/servicios') ?>">Volver</a>
 </div>
@@ -45,9 +45,9 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
             <label class="form-field full">Detalle largo
                 <textarea class="service-long-detail" name="detalle_largo" maxlength="16000"><?= esc($valor('detalle_largo')) ?></textarea>
             </label>
-            <label class="form-field">Ubicación en el catálogo
-                <select id="portafolio_id" name="portafolio_id">
-                    <option value="">Sin portafolio (Servicios adicionales)</option>
+            <label class="form-field">Portafolio
+                <select id="portafolio_id" name="portafolio_id" required>
+                    <option value="" disabled <?= $portafolioSeleccionado === '' ? 'selected' : '' ?>>Selecciona un portafolio</option>
                     <?php foreach ($portafolios as $portafolio): ?>
                         <option value="<?= (int) $portafolio['id'] ?>" <?= $portafolioSeleccionado === (string) $portafolio['id'] ? 'selected' : '' ?> data-portafolio="<?= esc($portafolio['titulo'], 'attr') ?>">
                             <?= esc($portafolio['titulo']) ?>
@@ -55,7 +55,7 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
                     <?php endforeach; ?>
                 </select>
             </label>
-            <p class="admin-context-help" id="portafolio-destino"><strong>Se mostrará en:</strong> <span>Servicios adicionales</span></p>
+            <p class="admin-context-help" id="portafolio-destino"><strong>Se mostrará en:</strong> <span><?= $portafolioSeleccionado === '' ? 'Selecciona un portafolio' : 'Portafolio seleccionado' ?></span></p>
             <label class="form-field">Nivel / categoría
                 <select name="nivel">
                     <option value="">Sin nivel</option>
@@ -63,6 +63,12 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
                         <option value="<?= esc($nivel) ?>" <?= $valor('nivel') === $nivel ? 'selected' : '' ?>><?= esc($nivel) ?></option>
                     <?php endforeach; ?>
                 </select>
+            </label>
+            <label class="form-field">Medida <span>(opcional)</span>
+                <input name="medida" maxlength="100" value="<?= esc($valor('medida')) ?>" placeholder="Ej. 40 x 40 cm">
+            </label>
+            <label class="form-field">Formato <span>(opcional)</span>
+                <input name="formato" maxlength="100" value="<?= esc($valor('formato')) ?>" placeholder="Ej. Horizontal">
             </label>
             <label class="form-field">Etiqueta destacada <span>(opcional)</span>
                 <input name="etiqueta_destacada" maxlength="100" value="<?= esc($valor('etiqueta_destacada')) ?>">
@@ -115,7 +121,7 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
         const opcion = portafolioSelect?.options[portafolioSelect.selectedIndex];
         if (!opcion || !destino) return;
         destino.textContent = opcion.value === ''
-            ? 'Servicios adicionales'
+            ? 'Selecciona un portafolio'
             : 'Portafolio ' + (opcion.dataset.portafolio || opcion.textContent.trim());
     };
     portafolioSelect?.addEventListener('change', actualizarDestino);

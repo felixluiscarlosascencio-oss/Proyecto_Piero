@@ -179,8 +179,13 @@ class PortafolioAdminController extends BaseController
             return redirect()->to(base_url('admin/servicios'))->with('error', 'No se encontró el portafolio.');
         }
 
-        // Los servicios no se eliminan: quedan como servicios adicionales.
-        db_connect()->table('servicios')->where('portafolio_id', $id)->update(['portafolio_id' => null]);
+        $modelos = db_connect()->table('servicios')->where('portafolio_id', $id)->countAllResults();
+        if ($modelos > 0) {
+            return redirect()->to(base_url('admin/servicios'))->with(
+                'error',
+                'No se puede eliminar este portafolio porque tiene ' . $modelos . ' modelo' . ($modelos === 1 ? '' : 's') . '. Reasígnalos o elimínalos primero.'
+            );
+        }
 
         try {
             if (! $model->delete($id)) {
@@ -197,7 +202,7 @@ class PortafolioAdminController extends BaseController
         ]);
         $this->imagenes()->eliminar($portafolio['imagen'] ?? null);
 
-        return redirect()->to(base_url('admin/servicios'))->with('mensaje', 'Portafolio eliminado. Sus servicios quedaron en Servicios adicionales.');
+        return redirect()->to(base_url('admin/servicios'))->with('mensaje', 'Portafolio eliminado correctamente.');
     }
 
     private function validarFormulario(): bool

@@ -31,18 +31,14 @@ class Home extends BaseController
         }
 
         $porPortafolio = [];
-        $adicionales = [];
         $serviciosVisibles = [];
         foreach ($servicios as $servicio) {
             $idPortafolio = (int) ($servicio['portafolio_id'] ?? 0);
-            if ($idPortafolio > 0) {
-                if (! isset($idsPortafolios[$idPortafolio])) {
-                    continue;
-                }
-                $porPortafolio[$idPortafolio][] = $servicio;
-            } else {
-                $adicionales[] = $servicio;
+            if ($idPortafolio < 1 || ! isset($idsPortafolios[$idPortafolio])) {
+                continue;
             }
+
+            $porPortafolio[$idPortafolio][] = $servicio;
             $serviciosVisibles[] = $servicio;
         }
 
@@ -57,7 +53,6 @@ class Home extends BaseController
         return view('public/home', [
             'portafolios'           => $portafolios,
             'servicios'             => $serviciosVisibles,
-            'serviciosAdicionales'  => $adicionales,
             'recaptchaSiteKey'      => $recaptchaConfigured ? $recaptchaSiteKey : '',
             'recaptchaMisconfigured' => ! $recaptchaConfigured,
         ]);

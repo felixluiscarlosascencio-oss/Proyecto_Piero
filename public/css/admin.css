@@ -85,7 +85,7 @@ p { color: var(--admin-muted); line-height: 1.5; }
 .back-link:hover { text-decoration: underline; }
 
 /* ---------- Estados (pastillas) ---------- */
-.status { border: 1px solid transparent; border-radius: 999px; display: inline-block; font-size: 12px; font-weight: 600; padding: 5px 11px; text-transform: capitalize; }
+.status { border: 1px solid transparent; border-radius: 999px; display: inline-block; font-size: 12px; font-weight: 600; padding: 5px 11px; text-transform: capitalize; white-space: nowrap; }
 .status-solicitud { background: #FBE6EA; border-color: #E9B7C1; color: #7C0018; }
 .status-aprobada_admin { background: #e0eefb; border-color: #a9cdee; color: #0b4a7a; }
 .status-pendiente { background: #ffe8d4; border-color: #f2bf93; color: #8a3f00; }
@@ -615,6 +615,35 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
 .catalogo-admin-grupo { margin-top: 18px; }
 .catalogo-admin-grupo h3 { color: var(--admin-ink); font-size: 15px; margin: 0 0 10px; }
 .catalogo-admin-grupo h3 span { color: var(--admin-muted); font-size: 12px; font-weight: 500; }
+
+.portfolio-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.portfolio-actions form { margin: 0; }
+.icon-button.is-active { background: var(--admin-accent); border-color: var(--admin-accent); color: #fff; }
+.icon-button.is-active:hover { background: var(--admin-accent-hover); border-color: var(--admin-accent-hover); }
+.service-admin-card.is-selected { border-color: var(--admin-accent); box-shadow: 0 0 0 1px var(--admin-accent); }
+
+.modelos-panel { background: #fff; border: 1px solid var(--admin-line); border-radius: 8px; margin-top: 26px; padding: 22px; scroll-margin-top: 20px; }
+.modelos-panel[hidden] { display: none; }
+.modelos-panel__head { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-bottom: 16px; }
+.modelos-panel__head h2 { font-size: 19px; margin: 0; }
+.modelos-panel__head span { color: var(--admin-muted); display: block; font-size: 12px; margin-top: 3px; }
+.modelos-panel__head .button { margin: 0; }
+.modelos-panel__vacio { margin: 0; }
+.modelos-panel__lista { display: grid; gap: 10px; }
+.modelo-admin-card { align-items: center; background: #fff; border: 1px solid var(--admin-line); border-radius: 8px; display: flex; gap: 12px; padding: 10px 12px; }
+.modelo-admin-card__thumb { border-radius: 6px; flex: 0 0 52px; height: 52px; object-fit: cover; width: 52px; }
+.modelo-admin-card__thumb--vacio { background: #F3F3F4; border: 1px dashed var(--admin-line-strong); }
+.modelo-admin-card__info { align-items: center; display: flex; flex: 1; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.modelo-admin-card__info strong { overflow-wrap: anywhere; }
+.modelo-admin-card__acciones { align-items: center; display: flex; flex: 0 0 auto; gap: 8px; }
+.modelo-admin-card__acciones form { margin: 0; }
+.modelo-admin-card__acciones .button { margin: 0; }
+
+@media (max-width: 640px) {
+    .modelo-admin-card { align-items: flex-start; flex-wrap: wrap; }
+    .modelo-admin-card__info { flex-basis: calc(100% - 64px); }
+    .modelo-admin-card__acciones { margin-left: 64px; }
+}
 .checkbox-field { align-items: center; display: flex; flex-direction: row; gap: 8px; }
 .checkbox-field input { width: auto; }
 .form-actions { justify-content: flex-end; margin-top: 18px; }

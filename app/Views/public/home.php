@@ -109,12 +109,9 @@ $categoriasPortafolio = [
                 }
             }
         }
-        if ($categoriaInicial === null && $serviciosAdicionales !== []) {
-            $categoriaInicial = 'servicios-adicionales';
-        }
         ?>
 
-        <?php if ($portafolios === [] && $serviciosAdicionales === []): ?>
+        <?php if ($portafolios === []): ?>
             <p class="servicio-vacio">Estamos actualizando nuestro catálogo. Contáctanos para recibir información.</p>
         <?php else: ?>
             <nav class="catalogo-tabs" role="tablist" aria-label="Secciones del catálogo">
@@ -126,9 +123,6 @@ $categoriasPortafolio = [
                         <button type="button" class="catalogo-tab is-disabled" disabled><?= esc($etiqueta) ?></button>
                     <?php endif; ?>
                 <?php endforeach; ?>
-                <?php if ($serviciosAdicionales !== []): ?>
-                    <button type="button" class="catalogo-tab<?= $categoriaInicial === 'servicios-adicionales' ? ' is-active' : '' ?>" role="tab" aria-selected="<?= $categoriaInicial === 'servicios-adicionales' ? 'true' : 'false' ?>" data-categoria="servicios-adicionales">Servicios adicionales</button>
-                <?php endif; ?>
             </nav>
 
             <?php foreach ($portafolios as $portafolio): ?>
@@ -199,39 +193,6 @@ $categoriasPortafolio = [
                     </article>
                 </article>
             <?php endforeach; ?>
-        <?php endif; ?>
-
-        <?php if ($serviciosAdicionales !== []): ?>
-            <article class="servicios-grupo catalogo-seccion" id="servicios-adicionales" data-categoria="servicios-adicionales"<?= $categoriaInicial !== 'servicios-adicionales' ? ' hidden' : '' ?>>
-                <header class="servicios-grupo__head">
-                    <div>
-                        <span class="servicios-grupo__eyebrow">Sin portafolio</span>
-                        <h3>Servicios adicionales</h3>
-                        <p class="servicios-grupo__intro">Servicios activos que no pertenecen a un portafolio y están disponibles para complementar tu cotización.</p>
-                    </div>
-                </header>
-                <div class="servicios-grid">
-                    <?php foreach ($serviciosAdicionales as $servicio): ?>
-                        <?php $imagen = imagen_servicio($servicio); ?>
-                        <article class="servicio-card-publico">
-                            <div class="servicio-card-publico__media">
-                                <?php if ($imagen !== ''): ?>
-                                    <img src="<?= esc(imagen_url($imagen)) ?>" alt="<?= esc($servicio['nombre_item'], 'attr') ?>" loading="lazy">
-                                <?php else: ?>
-                                    <i class="fa-solid fa-camera-retro" aria-hidden="true"></i>
-                                <?php endif; ?>
-                                <?php if (! empty($servicio['etiqueta_destacada'])): ?>
-                                    <span class="servicio-card-publico__etiqueta"><?= esc($servicio['etiqueta_destacada']) ?></span>
-                                <?php endif; ?>
-                            </div>
-                            <div class="servicio-card-publico__body">
-                                <h4><?= esc($servicio['nombre_item']) ?></h4>
-                                <?php if (! empty($servicio['descripcion'])): ?><p><?= esc($servicio['descripcion']) ?></p><?php endif; ?>
-                            </div>
-                        </article>
-                    <?php endforeach; ?>
-                </div>
-            </article>
         <?php endif; ?>
     </div>
 </section>
@@ -320,13 +281,6 @@ $categoriasPortafolio = [
                                         <?php endforeach; ?>
                                     </optgroup>
                                 <?php endforeach; ?>
-                                <?php if ($serviciosAdicionales !== []): ?>
-                                    <optgroup label="Servicios adicionales">
-                                        <?php foreach ($serviciosAdicionales as $servicio): ?>
-                                            <option value="<?= (int) $servicio['id'] ?>"><?= esc($servicio['nombre_item']) ?></option>
-                                        <?php endforeach; ?>
-                                    </optgroup>
-                                <?php endif; ?>
                             </select>
                         </div>
                     <?php endif; ?>
@@ -414,6 +368,29 @@ $categoriasPortafolio = [
             submitButton.disabled = false;
         }
     });
+
+    (() => {
+        const params = new URLSearchParams(window.location.search);
+        const servicio = params.get('servicio');
+        const nivel = params.get('nivel');
+        const tipo = params.get('tipo');
+        const servicios = document.getElementById('servicios');
+
+        if (servicio && servicios) {
+            const opcion = Array.from(servicios.options).find((item) => item.value === servicio);
+            if (opcion) opcion.selected = true;
+        }
+
+        const nivelSelect = document.getElementById('nivel');
+        if (nivel && nivelSelect && Array.from(nivelSelect.options).some((item) => item.value === nivel)) {
+            nivelSelect.value = nivel;
+        }
+
+        const tipoSelect = document.getElementById('tipo_servicio');
+        if (tipo && tipoSelect && Array.from(tipoSelect.options).some((item) => item.value === tipo)) {
+            tipoSelect.value = tipo;
+        }
+    })();
 </script>
 
 <?php endif; ?>
