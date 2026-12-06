@@ -3,7 +3,6 @@
 namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
-use App\Libraries\Auditoria;
 use App\Libraries\Notificaciones;
 use App\Libraries\Text;
 use Config\Database;
@@ -75,10 +74,6 @@ class UsuarioAdminController extends BaseController
             'debe_cambiar_password' => 0,
         ]);
         $nuevoId = (int) $db->insertID();
-        Auditoria::registrar('usuario_creado', 'usuario', $nuevoId, [
-            'usuario' => trim($this->request->getPost('usuario')),
-            'rol'     => $this->request->getPost('rol'),
-        ]);
         Notificaciones::paraPermiso(
             'usuarios.editar',
             'usuario_creado',
@@ -124,10 +119,6 @@ class UsuarioAdminController extends BaseController
             'rol'           => $this->request->getPost('rol'),
             'permisos_json' => json_encode($permissions, JSON_THROW_ON_ERROR),
         ]);
-        Auditoria::registrar('usuario_actualizado', 'usuario', $id, [
-            'usuario' => $usuario['usuario'],
-            'rol'     => $this->request->getPost('rol'),
-        ]);
         Notificaciones::crear(
             $id,
             'usuario_actualizado',
@@ -167,9 +158,6 @@ class UsuarioAdminController extends BaseController
             'password_hash'         => password_hash($claveTemporal, PASSWORD_DEFAULT),
             'debe_cambiar_password' => 1,
         ]);
-        Auditoria::registrar('password_restablecida', 'usuario', $id, [
-            'usuario' => $usuario['usuario'],
-        ]);
         Notificaciones::crear(
             $id,
             'password_restablecida',
@@ -208,9 +196,6 @@ class UsuarioAdminController extends BaseController
 
         $nuevoEstado = (int) $usuario['activo'] === 1 ? 0 : 1;
         $db->table('usuarios')->where('id', $id)->update(['activo' => $nuevoEstado]);
-        Auditoria::registrar($nuevoEstado === 1 ? 'usuario_activado' : 'usuario_desactivado', 'usuario', $id, [
-            'usuario' => $usuario['usuario'],
-        ]);
         Notificaciones::paraPermiso(
             'usuarios.editar',
             $nuevoEstado === 1 ? 'usuario_activado' : 'usuario_desactivado',
@@ -243,18 +228,14 @@ class UsuarioAdminController extends BaseController
 
         $db = Database::connect();
         $usuario = $db->table('usuarios')->where('id', $id)->get()->getRowArray();
-        if ($usuario === null || (int) ($usuario['creado_por'] ?? 0) !== (int) session()->get('id_usuario')) {
-            return redirect()->to(base_url('admin/usuarios'))->with('error', 'Solo puedes eliminar las cuentas que tú creaste.');
+        if ($usuario === null) {
+            return redirect()->to(base_url('admin/usuarios'))->with('error', 'No se encontró la cuenta.');
         }
         if ($usuario['rol'] === 'Dueno') {
             return redirect()->to(base_url('admin/usuarios'))->with('error', 'Las cuentas administrativas están protegidas.');
         }
 
         $db->table('usuarios')->where('id', $id)->delete();
-        Auditoria::registrar('usuario_eliminado', 'usuario', $id, [
-            'usuario' => $usuario['usuario'],
-            'rol'     => $usuario['rol'],
-        ]);
         Notificaciones::paraPermiso(
             'usuarios.editar',
             'usuario_eliminado',

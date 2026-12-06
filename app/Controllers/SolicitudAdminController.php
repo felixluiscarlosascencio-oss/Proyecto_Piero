@@ -95,16 +95,6 @@ class SolicitudAdminController extends BaseController
 
         $db->transCommit();
 
-        \App\Libraries\Auditoria::registrar(
-            'solicitud_equipo_' . ($decision === 'aprobar' ? 'aprobada' : 'denegada'),
-            'solicitud_admin',
-            $id,
-            [
-                'entidad'    => $solicitud['entidad'],
-                'entidad_id' => (int) $solicitud['entidad_id'],
-                'accion'     => $solicitud['accion'],
-            ]
-        );
         \App\Libraries\Notificaciones::crear(
             (int) $solicitud['solicitado_por'],
             'solicitud_resuelta',

@@ -129,10 +129,6 @@ class SolicitudCotizacionController extends BaseController
             return $this->jsonError(500, 'No se pudo guardar la solicitud. Inténtalo nuevamente.');
         }
 
-        \App\Libraries\Auditoria::registrar('solicitud_publica_recibida', 'cotizacion', (int) $id, [
-            'codigo_solicitud' => $codigoSolicitud,
-            'institucion'      => $datos['nombre_colegio'],
-        ], null, 'Sitio público');
         \App\Libraries\Notificaciones::paraAdmins(
             'solicitud_recibida',
             'Nueva solicitud de ' . $datos['nombre_colegio'],

@@ -60,7 +60,7 @@ $icono = static function (string $tipo): string {
                     </button>
                     <form action="<?= base_url('admin/portafolios/' . $portafolio['id'] . '/eliminar') ?>" method="post" onsubmit="return confirm('¿Eliminar este portafolio?');">
                         <?= csrf_field() ?>
-                        <button class="icon-button danger" type="submit" title="Eliminar <?= esc($portafolio['titulo'], 'attr') ?>" aria-label="Eliminar <?= esc($portafolio['titulo'], 'attr') ?>">
+                        <button class="icon-button danger" type="submit" title="Eliminar" aria-label="Eliminar <?= esc($portafolio['titulo'], 'attr') ?>">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><?= $icono('trash') ?></svg>
                         </button>
                     </form>
@@ -102,7 +102,7 @@ $icono = static function (string $tipo): string {
                                 <a class="button secondary compact" href="<?= base_url('admin/servicios/' . $servicio['id'] . '/editar') ?>">Editar</a>
                                 <form action="<?= base_url('admin/servicios/' . $servicio['id'] . '/eliminar') ?>" method="post" onsubmit="return confirm('¿Eliminar este modelo?');">
                                     <?= csrf_field() ?>
-                                    <button class="icon-button danger" type="submit" title="Eliminar <?= esc($servicio['nombre_item'], 'attr') ?>" aria-label="Eliminar <?= esc($servicio['nombre_item'], 'attr') ?>">
+                                    <button class="icon-button danger" type="submit" title="Eliminar" aria-label="Eliminar <?= esc($servicio['nombre_item'], 'attr') ?>">
                                         <svg viewBox="0 0 24 24" aria-hidden="true"><?= $icono('trash') ?></svg>
                                     </button>
                                 </form>

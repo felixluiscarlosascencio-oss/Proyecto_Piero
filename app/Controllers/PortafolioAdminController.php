@@ -3,7 +3,6 @@
 namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
-use App\Libraries\Auditoria;
 use App\Libraries\CatalogoImagenes;
 use App\Libraries\Notificaciones;
 use App\Models\PortafolioModel;
@@ -61,9 +60,6 @@ class PortafolioAdminController extends BaseController
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar el portafolio: ' . implode(' ', $model->errors()));
         }
 
-        Auditoria::registrar('portafolio_creado', 'portafolio', (int) $id, [
-            'titulo' => $this->postString('titulo'),
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             'portafolio_creado',
@@ -151,9 +147,6 @@ class PortafolioAdminController extends BaseController
             $this->imagenes()->eliminar($imagenAnterior);
         }
 
-        Auditoria::registrar('portafolio_actualizado', 'portafolio', $id, [
-            'titulo' => $this->postString('titulo'),
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             'portafolio_actualizado',
@@ -197,9 +190,6 @@ class PortafolioAdminController extends BaseController
             return redirect()->to(base_url('admin/servicios'))->with('error', 'No se pudo eliminar el portafolio.');
         }
 
-        Auditoria::registrar('portafolio_eliminado', 'portafolio', $id, [
-            'titulo' => $portafolio['titulo'],
-        ]);
         $this->imagenes()->eliminar($portafolio['imagen'] ?? null);
 
         return redirect()->to(base_url('admin/servicios'))->with('mensaje', 'Portafolio eliminado correctamente.');

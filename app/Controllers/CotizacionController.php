@@ -3,7 +3,6 @@
 namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
-use App\Libraries\Auditoria;
 use App\Libraries\CatalogoServicios;
 use App\Libraries\ContratoEtapas;
 use App\Libraries\DocumentoCodigo;
@@ -356,11 +355,6 @@ class CotizacionController extends BaseController
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar la cotización.');
         }
 
-        Auditoria::registrar('cotizacion_creada', 'cotizacion', $id, [
-            'codigo'  => $codigoCotizacion,
-            'version' => $version,
-            'origen'  => $origen['id'] ?? null,
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             'cotizacion_creada',
@@ -554,10 +548,6 @@ class CotizacionController extends BaseController
                 ->with('error', 'La cotización ya se guardó o no se pudo actualizar; no se modificaron sus precios.');
         }
 
-        Auditoria::registrar('cotizacion_precios', 'cotizacion', $id, [
-            'codigo' => $codigo,
-            'total'  => $total,
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             'cotizacion_precios',
@@ -589,9 +579,6 @@ class CotizacionController extends BaseController
 
         $model->update($id, ['estado_revision' => CotizacionModel::REVISION_EN_REVISION]);
         $this->registrarEvento(db_connect(), 'revision_iniciada', $id, null, []);
-        Auditoria::registrar('solicitud_en_revision', 'cotizacion', $id, [
-            'codigo_solicitud' => $cotizacion['codigo_solicitud'] ?? null,
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             'solicitud_en_revision',
@@ -634,10 +621,6 @@ class CotizacionController extends BaseController
             }
 
             $solicitudId = (int) db_connect()->insertID();
-            Auditoria::registrar('eliminacion_solicitada', 'cotizacion', $id, [
-                'solicitud_id' => $solicitudId,
-                'codigo'       => CotizacionModel::codigoVisible($cotizacion),
-            ]);
             Notificaciones::paraAdmins(
                 'solicitud_equipo',
                 'Nueva solicitud de eliminación',
@@ -655,9 +638,6 @@ class CotizacionController extends BaseController
             return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No se pudo eliminar la cotización.');
         }
 
-        Auditoria::registrar('cotizacion_eliminada', 'cotizacion', $id, [
-            'codigo' => CotizacionModel::codigoVisible($cotizacion),
-        ]);
 
         return redirect()->to(base_url('admin/cotizaciones'))->with('mensaje', 'Cotización eliminada.');
     }
@@ -741,11 +721,6 @@ class CotizacionController extends BaseController
             return redirect()->back()->with('error', 'No se pudo enviar la cotización.');
         }
 
-        Auditoria::registrar('cotizacion_enviada', 'cotizacion', $id, [
-            'codigo'   => $codigo,
-            'version'  => (int) $cotizacion['version'],
-            'vence_en' => $venceEn,
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             'cotizacion_enviada',
@@ -830,10 +805,6 @@ class CotizacionController extends BaseController
                 ->with('error', 'La cotización ya fue respondida o no se pudo registrar la respuesta.');
         }
 
-        Auditoria::registrar($aceptar ? 'cotizacion_aceptada' : 'cotizacion_rechazada', 'cotizacion', $id, [
-            'codigo' => $cotizacion['codigo_cotizacion'],
-            'motivo' => $aceptar ? null : $motivo,
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             $aceptar ? 'cotizacion_aceptada' : 'cotizacion_rechazada',
@@ -941,11 +912,6 @@ class CotizacionController extends BaseController
             return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))->with('error', 'No se pudo crear el contrato. Verifica que no exista ya uno para esta cotización.');
         }
 
-        Auditoria::registrar('contrato_creado', 'contrato', $contratoId, [
-            'codigo_contrato' => $codigoContrato,
-            'cotizacion_id'   => $id,
-            'monto_total'     => (float) $cotizacion['total_seccion'],
-        ]);
         Notificaciones::paraPermiso(
             'contratos.ver',
             'contrato_creado',

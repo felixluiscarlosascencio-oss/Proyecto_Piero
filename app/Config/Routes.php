@@ -21,7 +21,6 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->get('notificaciones', 'NotificacionController::index');
     $routes->post('notificaciones/leer-todas', 'NotificacionController::marcarTodas');
     $routes->post('notificaciones/(:num)/leer', 'NotificacionController::marcarLeida/$1');
-    $routes->get('auditoria', 'AuditoriaController::index', ['filter' => 'auth:admin']);
     $routes->get('cotizaciones', 'CotizacionController::index');
     $routes->get('cotizaciones/historial', 'CotizacionController::historial');
     $routes->get('cotizaciones/vigentes', 'CotizacionController::vigentes');

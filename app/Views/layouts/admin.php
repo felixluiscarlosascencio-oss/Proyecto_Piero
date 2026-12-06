@@ -70,7 +70,6 @@ $notificacionesPanel = panel_notificaciones(6);
                         <a href="<?= base_url('admin/usuarios') ?>" <?= str_starts_with($rutaActual, 'admin/usuarios') ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h4M19 6v4"/></svg>Usuarios</a>
                         <?php if (\App\Libraries\AdminAccess::isAdmin()): ?>
                             <a href="<?= base_url('admin/reportes') ?>" <?= $rutaActual === 'admin/reportes' ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reportes</a>
-                            <a href="<?= base_url('admin/auditoria') ?>" <?= $rutaActual === 'admin/auditoria' ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 7h6M9 11h6M9 15h4"/><circle cx="17" cy="17" r="3"/><path d="m19.5 19.5 2 2"/></svg>Auditoría</a>
                         <?php endif; ?>
                     </div>
                 <?php endif; ?>

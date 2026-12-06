@@ -149,7 +149,9 @@ $contratoId = $contrato['id'] ?? null;
                 </form>
             <?php endif; ?>
             <?php if ($puedeEliminar): ?>
-                <button class="button danger" type="button" id="open-delete">Eliminar</button>
+                <button class="icon-button danger" type="button" id="open-delete" title="Eliminar" aria-label="Eliminar cotización <?= esc($codigo, 'attr') ?>">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>
+                </button>
             <?php endif; ?>
         </div>
         <?php if ($puedeActivar): ?>
@@ -297,7 +299,9 @@ $contratoId = $contrato['id'] ?? null;
             <p>Se eliminará <?= esc($codigo) ?>. Esta acción no se puede deshacer y solo está disponible para cotizaciones sin contrato, sin versiones posteriores y sin historial de auditoría.</p>
             <div class="dialog-actions">
                 <button class="button secondary" type="button" data-close-dialog>Cancelar</button>
-                <button class="button danger" type="submit">Eliminar definitivamente</button>
+                <button class="icon-button danger" type="submit" title="Eliminar" aria-label="Eliminar definitivamente la cotización">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>
+                </button>
             </div>
         </form>
     </dialog>

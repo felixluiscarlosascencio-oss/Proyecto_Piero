@@ -2,7 +2,6 @@
 
 namespace App\Controllers;
 
-use App\Libraries\Auditoria;
 use App\Libraries\Notificaciones;
 use App\Libraries\Text;
 use Config\Database;
@@ -42,9 +41,6 @@ class AuthController extends BaseController
         $user = $db->table('usuarios')->where('usuario', $username)->get()->getRowArray();
 
         if ($user === null || ! password_verify($password, (string) ($user['password_hash'] ?? ''))) {
-            Auditoria::registrar('login_fallido', 'usuario', null, [
-                'usuario_intentado' => $username,
-            ], null, 'Sistema');
 
             return redirect()->to('/login')->with('error', 'Usuario o contraseña incorrectos.');
         }
@@ -64,7 +60,6 @@ class AuthController extends BaseController
         }
 
         $permisos = json_decode((string) ($user['permisos_json'] ?? 'null'), true);
-        Auditoria::registrar('sesion_iniciada', 'usuario', $userId, [], $userId, (string) ($user['usuario'] ?? 'Usuario'));
 
         session()->set([
             'id_usuario' => $userId,
@@ -130,7 +125,6 @@ class AuthController extends BaseController
 
         session()->regenerate();
 
-        Auditoria::registrar('password_cambiada', 'usuario', $userId, [], $userId, (string) ($user['usuario'] ?? 'Usuario'));
         Notificaciones::crear(
             $userId,
             'password_cambiada',
@@ -146,7 +140,6 @@ class AuthController extends BaseController
 
     public function logout()
     {
-        Auditoria::registrar('sesion_cerrada', 'usuario', (int) session()->get('id_usuario'));
         session()->destroy();
 
         return redirect()->to('/login');

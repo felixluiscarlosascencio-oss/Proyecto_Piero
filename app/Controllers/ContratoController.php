@@ -3,7 +3,6 @@
 namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
-use App\Libraries\Auditoria;
 use App\Libraries\ContratoEtapas;
 use App\Libraries\DocumentoCodigo;
 use App\Libraries\Notificaciones;
@@ -214,10 +213,6 @@ class ContratoController extends BaseController
             ->where('etapa_codigo', $etapa)
             ->update($datos);
 
-        Auditoria::registrar('contrato_etapa_' . $accion, 'contrato', $id, [
-            'etapa'  => $etapa,
-            'estado' => $datos['estado'],
-        ]);
         Notificaciones::paraPermiso(
             'contratos.ver',
             'contrato_etapa',
@@ -519,11 +514,6 @@ class ContratoController extends BaseController
             return $this->errorCambio($url, 'No se pudo registrar el cambio.');
         }
 
-        Auditoria::registrar('adenda_creada', 'contrato', $id, [
-            'codigo'  => $codigo,
-            'tipo'    => $tipo,
-            'impacto' => $impacto,
-        ]);
         Notificaciones::paraPermiso(
             'contratos.ver',
             'adenda_creada',
@@ -579,10 +569,6 @@ class ContratoController extends BaseController
                 'observaciones'     => $observaciones !== '' ? $observaciones : null,
             ]);
 
-        Auditoria::registrar('alumno_actualizado', 'contrato', $id, [
-            'alumno_id' => $alumnoId,
-            'nombre'    => $nombre,
-        ]);
         Notificaciones::paraPermiso(
             'contratos.ver',
             'alumno_actualizado',

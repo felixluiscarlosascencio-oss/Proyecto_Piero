@@ -3,7 +3,6 @@
 namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
-use App\Libraries\Auditoria;
 use App\Libraries\CatalogoImagenes;
 use App\Libraries\Notificaciones;
 use App\Models\PortafolioModel;
@@ -101,9 +100,6 @@ class ServicioAdminController extends BaseController
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar el servicio: ' . implode(' ', $model->errors()));
         }
 
-        Auditoria::registrar('servicio_creado', 'servicio', (int) $id, [
-            'nombre' => $this->request->getPost('nombre_item'),
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             'servicio_creado',
@@ -194,9 +190,6 @@ class ServicioAdminController extends BaseController
             $this->imagenes()->eliminar($imagenAnterior);
         }
 
-        Auditoria::registrar('servicio_actualizado', 'servicio', $id, [
-            'nombre' => $this->request->getPost('nombre_item'),
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             'servicio_actualizado',
@@ -233,9 +226,6 @@ class ServicioAdminController extends BaseController
         }
 
         $this->imagenes()->eliminar($servicio['imagen'] ?? null);
-        Auditoria::registrar('servicio_eliminado', 'servicio', $id, [
-            'nombre' => $servicio['nombre_item'],
-        ]);
         Notificaciones::paraPermiso(
             'cotizaciones.ver',
             'servicio_eliminado',

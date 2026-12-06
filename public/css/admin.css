@@ -589,7 +589,6 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
 .task-list a { display: grid; gap: 2px; min-width: 0; text-decoration: none; }
 .task-list strong { color: var(--admin-ink); font-size: 13px; overflow-wrap: anywhere; }
 .task-list small { color: var(--admin-muted); font-size: 11px; }
-.audit-table td code { background: #f7f7f8; border-radius: 4px; font-size: 11px; padding: 2px 5px; }
 
 @media (max-width: 700px) {
     .task-columns { grid-template-columns: 1fr; }

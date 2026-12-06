@@ -135,8 +135,14 @@
                                     </form>
                                 <?php endif; ?>
 
-                                <?php if (! empty($esAdmin) && ! $protegida && (int) ($usuario['creado_por'] ?? 0) === (int) session()->get('id_usuario')): ?>
-                                    <button class="button danger compact" type="button" data-delete-url="<?= base_url('admin/usuarios/' . $usuario['id'] . '/eliminar') ?>" data-delete-label="<?= esc($usuario['usuario']) ?>">Eliminar</button>
+                                <?php if (! empty($esAdmin) && ! $protegida): ?>
+                                    <button class="icon-button danger" type="button"
+                                        data-delete-url="<?= base_url('admin/usuarios/' . $usuario['id'] . '/eliminar') ?>"
+                                        data-delete-label="<?= esc($usuario['usuario'], 'attr') ?>"
+                                        title="Eliminar"
+                                        aria-label="Eliminar la cuenta <?= esc($usuario['usuario'], 'attr') ?>">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>
+                                    </button>
                                 <?php endif; ?>
                             </td>
                         </tr>
