@@ -2,13 +2,10 @@
 
 <?php
 $vistaServicios = service('request')->getGet('vista') === 'servicios';
-
-$condiciones = [
-    'El CONTRATO ES CON UNA PERSONA ENCARGADA O COMITÉ DE AULA, la cancelación y entrega del producto se hará solo con la persona con la que se firma el contrato.',
-    'La APROBACIÓN DEL DISEÑO FINAL QUEDA A RESPONSABILIDAD DEL CLIENTE, POR ESO SE PIDE REVISAR EL MATERIAL DIGITAL ENVIADO para evitar inconvenientes.',
-    'Si ALGUIEN NO PUEDE ESTAR PRESENTE EN LA SESIÓN FOTOGRÁFICA SE DA LA ÚNICA OPCIÓN DE HACER LAS FOTOS EN ESTUDIO, PREVIA COORDINACIÓN TANTO DE PARTE DEL CONTRATANTE COMO DE NUESTRA EMPRESA.',
-    'entrega de FOTOS DIGITALES NO IMPRESAS AL FINAL DEL TRABAJO, reclamar al momento de entrega del producto final, el enlace drive. Para obtener el drive impreso tendrás la obligación de acercarse a nuestras oficinas para poder obtener un contrato personal y poder subir su video.',
-    'Si tiene contrato de filmación con nosotros, la entrega de éste es después de un mes de realizado el evento aproximadamente, previa coordinación del contratante con nuestra empresa.',
+$categoriasPortafolio = [
+    'cuadros-inicial'             => 'Cuadros Inicial',
+    'cuadros-primaria-secundaria' => 'Cuadros Primaria y Secundaria',
+    'anuarios'                    => 'Anuarios',
 ];
 ?>
 
@@ -94,46 +91,67 @@ $condiciones = [
         <h2>Nuestros servicios</h2>
         <p class="servicios-intro">Explora nuestros modelos de cuadros y anuarios por nivel educativo, elige tu favorito y solicita una cotización personalizada para tu promoción.</p>
 
-        <?php if ($portafolios === []): ?>
+        <?php
+        $portafoliosPorCategoria = [];
+        foreach ($portafolios as $portafolio) {
+            $portafoliosPorCategoria[$portafolio['categoria']][] = $portafolio;
+        }
+        $categoriaInicial = null;
+        $categoriaSolicitada = (string) service('request')->getGet('categoria');
+        if ($categoriaSolicitada !== '' && ! empty($portafoliosPorCategoria[$categoriaSolicitada])) {
+            $categoriaInicial = $categoriaSolicitada;
+        }
+        if ($categoriaInicial === null) {
+            foreach (array_keys($categoriasPortafolio) as $categoria) {
+                if (! empty($portafoliosPorCategoria[$categoria])) {
+                    $categoriaInicial = $categoria;
+                    break;
+                }
+            }
+        }
+        if ($categoriaInicial === null && $serviciosAdicionales !== []) {
+            $categoriaInicial = 'servicios-adicionales';
+        }
+        ?>
+
+        <?php if ($portafolios === [] && $serviciosAdicionales === []): ?>
             <p class="servicio-vacio">Estamos actualizando nuestro catálogo. Contáctanos para recibir información.</p>
         <?php else: ?>
-            <?php foreach ($portafolios as $portafolio): ?>
-                <article class="servicios-grupo" id="portafolio-<?= (int) $portafolio['id'] ?>">
-                    <header class="servicios-grupo__head">
-                        <div>
-                            <span class="servicios-grupo__eyebrow">Portafolio</span>
-                            <h3><?= esc($portafolio['titulo']) ?></h3>
-                        </div>
-                        <a class="boton boton--ghost" href="<?= base_url() . '#cotizador' ?>">Cotizar este nivel</a>
-                    </header>
+            <nav class="catalogo-tabs" role="tablist" aria-label="Secciones del catálogo">
+                <?php foreach ($categoriasPortafolio as $categoria => $etiqueta): ?>
+                    <?php $disponible = ! empty($portafoliosPorCategoria[$categoria]); ?>
+                    <?php if ($disponible): ?>
+                        <button type="button" class="catalogo-tab<?= $categoria === $categoriaInicial ? ' is-active' : '' ?>" role="tab" aria-selected="<?= $categoria === $categoriaInicial ? 'true' : 'false' ?>" data-categoria="<?= esc($categoria, 'attr') ?>"><?= esc($etiqueta) ?></button>
+                    <?php else: ?>
+                        <button type="button" class="catalogo-tab is-disabled" disabled><?= esc($etiqueta) ?></button>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+                <?php if ($serviciosAdicionales !== []): ?>
+                    <button type="button" class="catalogo-tab<?= $categoriaInicial === 'servicios-adicionales' ? ' is-active' : '' ?>" role="tab" aria-selected="<?= $categoriaInicial === 'servicios-adicionales' ? 'true' : 'false' ?>" data-categoria="servicios-adicionales">Servicios adicionales</button>
+                <?php endif; ?>
+            </nav>
 
-                    <div class="servicios-grid">
-                        <?php if ($portafolio['servicios'] === []): ?>
-                            <p class="servicio-vacio">Aún no hay modelos cargados en este portafolio.</p>
-                        <?php else: ?>
-                            <?php foreach ($portafolio['servicios'] as $servicio): ?>
-                                <?php $imagen = imagen_servicio($servicio); ?>
-                                <article class="servicio-card-publico">
-                                    <div class="servicio-card-publico__media">
-                                        <?php if ($imagen !== ''): ?>
-                                            <img src="<?= esc(base_url(ltrim($imagen, '/')), 'url') ?>" alt="<?= esc($servicio['nombre_item'], 'attr') ?>" loading="lazy">
-                                        <?php else: ?>
-                                            <i class="fa-solid fa-camera-retro" aria-hidden="true"></i>
-                                        <?php endif; ?>
-                                        <?php if (! empty($servicio['etiqueta_destacada'])): ?>
-                                            <span class="servicio-card-publico__etiqueta"><?= esc($servicio['etiqueta_destacada']) ?></span>
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="servicio-card-publico__body">
-                                        <h4><?= esc($servicio['nombre_item']) ?></h4>
-                                        <?php if (! empty($servicio['descripcion'])): ?>
-                                            <p><?= esc($servicio['descripcion']) ?></p>
-                                        <?php endif; ?>
-                                    </div>
-                                </article>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </div>
+            <?php foreach ($portafolios as $portafolio): ?>
+                <?php $portada = imagen_portafolio($portafolio); ?>
+                <?php $categoriaPortafolio = (string) ($portafolio['categoria'] ?? ''); ?>
+                <article class="servicios-grupo catalogo-seccion" id="portafolio-<?= (int) $portafolio['id'] ?>" data-categoria="<?= esc($categoriaPortafolio, 'attr') ?>"<?= $categoriaPortafolio !== $categoriaInicial ? ' hidden' : '' ?>>
+                    <header class="portafolio-card">
+                        <div class="portafolio-card__media">
+                            <?php if ($portada !== ''): ?>
+                                <img src="<?= esc(imagen_url($portada)) ?>" alt="Portada de <?= esc($portafolio['titulo'], 'attr') ?>" loading="lazy">
+                            <?php else: ?>
+                                <i class="fa-regular fa-images" aria-hidden="true"></i>
+                            <?php endif; ?>
+                        </div>
+                        <div class="portafolio-card__body">
+                            <span class="portafolio-card__subtitulo">Portafolio <?= esc($categoriasPortafolio[$portafolio['categoria']] ?? $portafolio['titulo']) ?></span>
+                            <h3><?= esc($portafolio['titulo']) ?></h3>
+                            <?php if (trim((string) ($portafolio['descripcion'] ?? '')) !== ''): ?>
+                                <p class="portafolio-card__descripcion"><?= nl2br(esc($portafolio['descripcion'])) ?></p>
+                            <?php endif; ?>
+                            <a class="boton" href="<?= base_url('catalogo/' . (int) $portafolio['id']) ?>">Ver catálogo</a>
+                        </div>
+                    </header>
 
                     <div class="servicios-paneles">
                         <article class="panel-claro">
@@ -165,25 +183,40 @@ $condiciones = [
                             </div>
                         </article>
                     </div>
+
+                    <article class="condiciones">
+                        <span class="panel-etiqueta"><?= esc($portafolio['titulo']) ?></span>
+                        <h3><span aria-hidden="true"></span>Condiciones</h3>
+                        <?php if ($portafolio['condiciones_lista'] === []): ?>
+                            <p class="panel-vacio">Información pendiente de completar.</p>
+                        <?php else: ?>
+                            <ol>
+                                <?php foreach ($portafolio['condiciones_lista'] as $i => $texto): ?>
+                                    <li><span class="condicion-num"><?= sprintf('%02d', $i + 1) ?></span><p><?= esc($texto) ?></p></li>
+                                <?php endforeach; ?>
+                            </ol>
+                        <?php endif; ?>
+                    </article>
                 </article>
             <?php endforeach; ?>
         <?php endif; ?>
 
-        <?php if ($serviciosIndividuales !== []): ?>
-            <article class="servicios-grupo">
+        <?php if ($serviciosAdicionales !== []): ?>
+            <article class="servicios-grupo catalogo-seccion" id="servicios-adicionales" data-categoria="servicios-adicionales"<?= $categoriaInicial !== 'servicios-adicionales' ? ' hidden' : '' ?>>
                 <header class="servicios-grupo__head">
                     <div>
-                        <span class="servicios-grupo__eyebrow">Adicionales</span>
-                        <h3>Servicios individuales</h3>
+                        <span class="servicios-grupo__eyebrow">Sin portafolio</span>
+                        <h3>Servicios adicionales</h3>
+                        <p class="servicios-grupo__intro">Servicios activos que no pertenecen a un portafolio y están disponibles para complementar tu cotización.</p>
                     </div>
                 </header>
                 <div class="servicios-grid">
-                    <?php foreach ($serviciosIndividuales as $servicio): ?>
+                    <?php foreach ($serviciosAdicionales as $servicio): ?>
                         <?php $imagen = imagen_servicio($servicio); ?>
                         <article class="servicio-card-publico">
                             <div class="servicio-card-publico__media">
                                 <?php if ($imagen !== ''): ?>
-                                    <img src="<?= esc(base_url(ltrim($imagen, '/')), 'url') ?>" alt="<?= esc($servicio['nombre_item'], 'attr') ?>" loading="lazy">
+                                    <img src="<?= esc(imagen_url($imagen)) ?>" alt="<?= esc($servicio['nombre_item'], 'attr') ?>" loading="lazy">
                                 <?php else: ?>
                                     <i class="fa-solid fa-camera-retro" aria-hidden="true"></i>
                                 <?php endif; ?>
@@ -200,17 +233,30 @@ $condiciones = [
                 </div>
             </article>
         <?php endif; ?>
-
-        <article class="condiciones">
-            <h3><span aria-hidden="true"></span>Condiciones</h3>
-            <ol>
-                <?php foreach ($condiciones as $i => $texto): ?>
-                    <li><span class="condicion-num"><?= sprintf('%02d', $i + 1) ?></span><p><?= esc($texto) ?></p></li>
-                <?php endforeach; ?>
-            </ol>
-        </article>
     </div>
 </section>
+<script>
+    (() => {
+        const tabs = Array.from(document.querySelectorAll('.catalogo-tab[data-categoria]'));
+        const secciones = Array.from(document.querySelectorAll('.catalogo-seccion[data-categoria]'));
+
+        const activar = (categoria) => {
+            tabs.forEach((tab) => {
+                const activa = tab.dataset.categoria === categoria;
+                tab.classList.toggle('is-active', activa);
+                tab.setAttribute('aria-selected', activa ? 'true' : 'false');
+            });
+
+            secciones.forEach((seccion) => {
+                seccion.hidden = seccion.dataset.categoria !== categoria;
+            });
+        };
+
+        tabs.forEach((tab) => {
+            tab.addEventListener('click', () => activar(tab.dataset.categoria));
+        });
+    })();
+</script>
 <?php endif; ?>
 
 <?php if (! $vistaServicios): ?>
@@ -274,9 +320,9 @@ $condiciones = [
                                         <?php endforeach; ?>
                                     </optgroup>
                                 <?php endforeach; ?>
-                                <?php if ($serviciosIndividuales !== []): ?>
-                                    <optgroup label="Servicios individuales">
-                                        <?php foreach ($serviciosIndividuales as $servicio): ?>
+                                <?php if ($serviciosAdicionales !== []): ?>
+                                    <optgroup label="Servicios adicionales">
+                                        <?php foreach ($serviciosAdicionales as $servicio): ?>
                                             <option value="<?= (int) $servicio['id'] ?>"><?= esc($servicio['nombre_item']) ?></option>
                                         <?php endforeach; ?>
                                     </optgroup>

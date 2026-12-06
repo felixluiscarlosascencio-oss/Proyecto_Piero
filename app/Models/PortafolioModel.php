@@ -16,8 +16,11 @@ class PortafolioModel extends Model
     protected $allowedFields = [
         'titulo',
         'categoria',
+        'descripcion',
         'te_ofrecemos',
         'obsequios',
+        'condiciones',
+        'imagen',
         'activo',
         'orden',
     ];

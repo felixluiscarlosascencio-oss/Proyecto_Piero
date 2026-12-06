@@ -39,6 +39,39 @@ function imagen_servicio(array $servicio): string
 }
 
 /**
+ * Imagen principal de un portafolio.
+ *
+ * @param array<string, mixed> $portafolio
+ */
+function imagen_portafolio(array $portafolio): string
+{
+    return trim((string) ($portafolio['imagen'] ?? ''));
+}
+
+/**
+ * URL pública segura para una imagen local o externa.
+ */
+function imagen_url(?string $ruta): string
+{
+    $ruta = trim((string) $ruta);
+    if ($ruta === '') {
+        return '';
+    }
+
+    if (preg_match('#^(https?:)?//#i', $ruta)) {
+        return $ruta;
+    }
+
+    $ruta = str_replace('\\', '/', $ruta);
+    $ruta = ltrim($ruta, '/');
+    if (str_starts_with($ruta, 'public/')) {
+        $ruta = substr($ruta, 7);
+    }
+
+    return base_url($ruta);
+}
+
+/**
  * Convierte un textarea (un elemento por línea) en una lista limpia.
  *
  * @return list<string>

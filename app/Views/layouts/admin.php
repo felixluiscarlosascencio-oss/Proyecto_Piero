@@ -56,8 +56,7 @@ $notificacionesPanel = panel_notificaciones(6);
                     <div class="admin-nav-group">
                         <h2 class="admin-nav-heading">Operación</h2>
                         <?php if (\App\Libraries\AdminAccess::isAdmin()): ?>
-                            <a href="<?= base_url('admin/servicios') ?>" <?= str_starts_with($rutaActual, 'admin/servicios') ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1 13H5L4 7zM9 7a3 3 0 0 1 6 0"/></svg>Servicios</a>
-                            <a href="<?= base_url('admin/portafolios') ?>" <?= str_starts_with($rutaActual, 'admin/portafolios') ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 3h10v11H3z"/><path d="M3 7V4h6l2 3"/></svg>Portafolios</a>
+                            <a href="<?= base_url('admin/servicios') ?>" <?= str_starts_with($rutaActual, 'admin/servicios') || str_starts_with($rutaActual, 'admin/portafolios') ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1 13H5L4 7zM9 7a3 3 0 0 1 6 0"/></svg>Servicios</a>
                             <a href="<?= base_url('admin/solicitudes') ?>" <?= str_starts_with($rutaActual, 'admin/solicitudes') ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v13H8l-4 3zM8 9h8M8 13h5"/></svg>Solicitudes del equipo</a>
                         <?php endif; ?>
                         <?php if (\App\Libraries\AdminAccess::can('contratos.ver')): ?>

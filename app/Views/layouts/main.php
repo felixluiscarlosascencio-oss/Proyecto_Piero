@@ -1,7 +1,8 @@
 <?php
 helper('contacto');
 
-$vistaServicios = service('request')->getGet('vista') === 'servicios';
+$vistaServicios = service('request')->getGet('vista') === 'servicios'
+    || str_starts_with(trim(uri_string(), '/'), 'catalogo');
 ?>
 <!DOCTYPE html>
 <html lang="es">

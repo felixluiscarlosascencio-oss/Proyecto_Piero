@@ -31,7 +31,7 @@ class Home extends BaseController
         }
 
         $porPortafolio = [];
-        $individuales = [];
+        $adicionales = [];
         $serviciosVisibles = [];
         foreach ($servicios as $servicio) {
             $idPortafolio = (int) ($servicio['portafolio_id'] ?? 0);
@@ -41,7 +41,7 @@ class Home extends BaseController
                 }
                 $porPortafolio[$idPortafolio][] = $servicio;
             } else {
-                $individuales[] = $servicio;
+                $adicionales[] = $servicio;
             }
             $serviciosVisibles[] = $servicio;
         }
@@ -50,15 +50,40 @@ class Home extends BaseController
             $portafolio['servicios'] = $porPortafolio[(int) $portafolio['id']] ?? [];
             $portafolio['te_ofrecemos_lista'] = lista_desde_texto($portafolio['te_ofrecemos'] ?? null);
             $portafolio['obsequios_lista'] = lista_desde_texto($portafolio['obsequios'] ?? null);
+            $portafolio['condiciones_lista'] = lista_desde_texto($portafolio['condiciones'] ?? null);
         }
         unset($portafolio);
 
         return view('public/home', [
             'portafolios'           => $portafolios,
             'servicios'             => $serviciosVisibles,
-            'serviciosIndividuales' => $individuales,
+            'serviciosAdicionales'  => $adicionales,
             'recaptchaSiteKey'      => $recaptchaConfigured ? $recaptchaSiteKey : '',
             'recaptchaMisconfigured' => ! $recaptchaConfigured,
+        ]);
+    }
+
+    public function catalogo(int $id): string
+    {
+        $portafolio = (new PortafolioModel())
+            ->where('id', $id)
+            ->where('activo', 1)
+            ->first();
+
+        if ($portafolio === null) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        $servicios = (new ServicioModel())
+            ->where('portafolio_id', $id)
+            ->where('activo', 1)
+            ->orderBy('orden', 'ASC')
+            ->orderBy('nombre_item', 'ASC')
+            ->findAll();
+
+        return view('public/catalogo', [
+            'portafolio' => $portafolio,
+            'servicios'  => $servicios,
         ]);
     }
 }

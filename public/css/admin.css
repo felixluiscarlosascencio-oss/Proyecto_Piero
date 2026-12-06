@@ -169,7 +169,7 @@ input[type="checkbox"] { accent-color: #121214; width: auto; }
 .quote-create-form { display: flex; flex: 1; flex-direction: column; margin: 0; min-height: 0; max-width: none; overflow: hidden; }
 .quote-create-form .modal-body { flex: 1; min-height: 0; overflow-y: auto; }
 .quote-create-form .modal-footer { flex-shrink: 0; justify-content: space-between; }
-.service-admin-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.service-admin-grid { align-items: start; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 .service-admin-card { min-width: 0; overflow-wrap: anywhere; }
 .service-admin-card h2, .service-admin-card p { overflow-wrap: anywhere; word-break: normal; }
 .service-admin-gallery { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); margin: 12px 0; }
@@ -600,6 +600,21 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
 /* ---------- Portafolios y servicios ---------- */
 .portfolio-admin-head { align-items: flex-start; display: flex; gap: 10px; justify-content: space-between; }
 .portfolio-admin-head h2 { margin: 0; }
+.portfolio-admin-thumb { margin: 12px 0; }
+.portfolio-admin-thumb img { aspect-ratio: 16 / 9; border-radius: 8px; object-fit: cover; width: 100%; }
+.service-table-thumb { border-radius: 6px; height: 56px; object-fit: cover; width: 76px; }
+.admin-context-help { background: #F7F7F8; border-left: 3px solid var(--admin-accent); border-radius: 6px; color: var(--admin-muted); font-size: 12px; line-height: 1.55; margin: 0 0 16px; padding: 10px 12px; }
+.admin-context-help strong { color: var(--admin-ink); display: block; margin-bottom: 2px; }
+.admin-context-help em { color: var(--admin-accent); font-style: normal; font-weight: 600; }
+.admin-context-note { color: var(--admin-muted); font-size: 12px; }
+.catalogo-admin-bloque { margin-top: 28px; }
+.catalogo-admin-bloque:first-of-type { margin-top: 18px; }
+.catalogo-admin-heading { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-bottom: 14px; }
+.catalogo-admin-heading h2 { font-size: 20px; margin: 0; }
+.catalogo-admin-heading p { color: var(--admin-muted); font-size: 13px; margin: 4px 0 0; max-width: 720px; }
+.catalogo-admin-grupo { margin-top: 18px; }
+.catalogo-admin-grupo h3 { color: var(--admin-ink); font-size: 15px; margin: 0 0 10px; }
+.catalogo-admin-grupo h3 span { color: var(--admin-muted); font-size: 12px; font-weight: 500; }
 .checkbox-field { align-items: center; display: flex; flex-direction: row; gap: 8px; }
 .checkbox-field input { width: auto; }
 .form-actions { justify-content: flex-end; margin-top: 18px; }

@@ -25,7 +25,7 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
 <div class="page-heading">
     <div>
         <h1><?= $servicio === null ? 'Nuevo servicio' : 'Editar servicio' ?></h1>
-        <p>Puede ser un servicio individual o un modelo dentro de un portafolio.</p>
+        <p>Es un modelo del catálogo. Asígnalo a un portafolio o déjalo como servicio adicional.</p>
     </div>
     <a class="button secondary" href="<?= base_url('admin/servicios') ?>">Volver</a>
 </div>
@@ -45,16 +45,17 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
             <label class="form-field full">Detalle largo
                 <textarea class="service-long-detail" name="detalle_largo" maxlength="16000"><?= esc($valor('detalle_largo')) ?></textarea>
             </label>
-            <label class="form-field">Tipo de registro
-                <select name="portafolio_id">
-                    <option value="">Servicio individual (sin portafolio)</option>
+            <label class="form-field">Ubicación en el catálogo
+                <select id="portafolio_id" name="portafolio_id">
+                    <option value="">Sin portafolio (Servicios adicionales)</option>
                     <?php foreach ($portafolios as $portafolio): ?>
-                        <option value="<?= (int) $portafolio['id'] ?>" <?= $portafolioSeleccionado === (string) $portafolio['id'] ? 'selected' : '' ?>>
+                        <option value="<?= (int) $portafolio['id'] ?>" <?= $portafolioSeleccionado === (string) $portafolio['id'] ? 'selected' : '' ?> data-portafolio="<?= esc($portafolio['titulo'], 'attr') ?>">
                             <?= esc($portafolio['titulo']) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
             </label>
+            <p class="admin-context-help" id="portafolio-destino"><strong>Se mostrará en:</strong> <span>Servicios adicionales</span></p>
             <label class="form-field">Nivel / categoría
                 <select name="nivel">
                     <option value="">Sin nivel</option>
@@ -88,7 +89,7 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
 
         <?php if ($imagenActual !== ''): ?>
             <div class="service-current-image">
-                <img src="<?= esc(base_url(ltrim($imagenActual, '/'))) ?>" alt="Imagen actual de <?= esc($servicio['nombre_item']) ?>">
+                <img src="<?= esc(imagen_url($imagenActual)) ?>" alt="Imagen actual de <?= esc($servicio['nombre_item']) ?>">
                 <label class="checkbox-field">
                     <input type="checkbox" name="eliminar_imagen" value="1">
                     <span>Quitar imagen actual</span>
@@ -107,5 +108,17 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
         const file = event.currentTarget.files[0];
         document.getElementById('imagen-resumen').textContent = file ? file.name : 'Sin imagen seleccionada';
     });
+
+    const portafolioSelect = document.getElementById('portafolio_id');
+    const destino = document.querySelector('#portafolio-destino span');
+    const actualizarDestino = () => {
+        const opcion = portafolioSelect?.options[portafolioSelect.selectedIndex];
+        if (!opcion || !destino) return;
+        destino.textContent = opcion.value === ''
+            ? 'Servicios adicionales'
+            : 'Portafolio ' + (opcion.dataset.portafolio || opcion.textContent.trim());
+    };
+    portafolioSelect?.addEventListener('change', actualizarDestino);
+    actualizarDestino();
 </script>
 <?= $this->endSection() ?>

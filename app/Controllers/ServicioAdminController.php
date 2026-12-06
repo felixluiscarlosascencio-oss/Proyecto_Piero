@@ -4,16 +4,14 @@ namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
 use App\Libraries\Auditoria;
+use App\Libraries\CatalogoImagenes;
 use App\Libraries\Notificaciones;
 use App\Models\PortafolioModel;
 use App\Models\ServicioModel;
-use CodeIgniter\HTTP\Files\UploadedFile;
 use Throwable;
 
 class ServicioAdminController extends BaseController
 {
-    private const MAX_IMAGE_SIZE = 5242880;
-
     public function index()
     {
         if (! AdminAccess::isAdmin()) {
@@ -34,14 +32,32 @@ class ServicioAdminController extends BaseController
             ->orderBy('orden', 'ASC')
             ->orderBy('nombre_item', 'ASC')
             ->findAll();
+
+        $conteos = [];
+        $porPortafolio = [];
+        $adicionales = [];
         foreach ($servicios as &$servicio) {
-            $servicio['portafolio_titulo'] = $nombres[(int) ($servicio['portafolio_id'] ?? 0)] ?? null;
+            $idPortafolio = (int) ($servicio['portafolio_id'] ?? 0);
+            $servicio['portafolio_titulo'] = $nombres[$idPortafolio] ?? null;
+            if ($idPortafolio > 0) {
+                $porPortafolio[$idPortafolio][] = $servicio;
+                $conteos[$idPortafolio] = ($conteos[$idPortafolio] ?? 0) + 1;
+            } else {
+                $adicionales[] = $servicio;
+            }
         }
         unset($servicio);
 
+        foreach ($portafolios as &$portafolio) {
+            $portafolio['total_servicios'] = $conteos[(int) $portafolio['id']] ?? 0;
+        }
+        unset($portafolio);
+
         return view('admin/servicios/index', [
-            'servicios'   => $servicios,
-            'portafolios' => $portafolios,
+            'servicios'             => $servicios,
+            'portafolios'           => $portafolios,
+            'serviciosPorPortafolio' => $porPortafolio,
+            'serviciosAdicionales'  => $adicionales,
         ]);
     }
 
@@ -70,7 +86,7 @@ class ServicioAdminController extends BaseController
             return redirect()->back()->withInput()->with('error', 'Selecciona un portafolio válido.');
         }
 
-        $imagen = $this->guardarImagen();
+        $imagen = $this->imagenes()->guardar($this->request->getFile('imagen'), 'servicios');
         if ($imagen === false) {
             return redirect()->back()->withInput()->with('error', 'No se pudo cargar la imagen. Verifica que sea JPG, PNG o WebP de hasta 5 MB.');
         }
@@ -79,13 +95,13 @@ class ServicioAdminController extends BaseController
         try {
             $id = $model->insert($this->datosServicio($imagen));
         } catch (Throwable $exception) {
-            $this->eliminarArchivo($imagen);
+            $this->imagenes()->eliminar($imagen);
             log_message('error', 'Failed to create a service: ' . $exception->getMessage());
 
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar el servicio.');
         }
         if ($id === false) {
-            $this->eliminarArchivo($imagen);
+            $this->imagenes()->eliminar($imagen);
 
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar el servicio: ' . implode(' ', $model->errors()));
         }
@@ -142,43 +158,45 @@ class ServicioAdminController extends BaseController
         }
 
         $imagenAnterior = trim((string) ($servicio['imagen'] ?? ''));
-        $imagen = $this->guardarImagen();
-        if ($imagen === false) {
+        $imagenSubida = $this->imagenes()->guardar($this->request->getFile('imagen'), 'servicios');
+        if ($imagenSubida === false) {
             return redirect()->back()->withInput()->with('error', 'No se pudo cargar la imagen. Verifica que sea JPG, PNG o WebP de hasta 5 MB.');
         }
-        $limpiarGaleria = false;
-        if ($imagen === null) {
-            if ($this->request->getPost('eliminar_imagen')) {
-                $imagen = null;
-                $limpiarGaleria = true;
-            } else {
-                $imagen = $imagenAnterior;
-            }
-        } elseif ($imagen !== $imagenAnterior) {
-            $limpiarGaleria = true;
+
+        if ($imagenSubida === null) {
+            $imagen = $this->request->getPost('eliminar_imagen')
+                ? null
+                : ($imagenAnterior !== '' ? $imagenAnterior : null);
+        } else {
+            $imagen = $imagenSubida;
         }
 
+        $cambioImagen = ($imagen ?? '') !== $imagenAnterior;
         $datos = $this->datosServicio($imagen);
-        if ($limpiarGaleria) {
+        if ($cambioImagen) {
             $datos['galeria_json'] = '[]';
         }
 
         try {
             $actualizado = $model->update($id, $datos);
         } catch (Throwable $exception) {
-            $this->eliminarArchivo($imagen);
+            if ($cambioImagen) {
+                $this->imagenes()->eliminar($imagen);
+            }
             log_message('error', 'Failed to update service ' . $id . ': ' . $exception->getMessage());
 
             return redirect()->back()->withInput()->with('error', 'No se pudo actualizar el servicio.');
         }
         if (! $actualizado) {
-            $this->eliminarArchivo($imagen === $imagenAnterior ? null : $imagen);
+            if ($cambioImagen) {
+                $this->imagenes()->eliminar($imagen);
+            }
 
             return redirect()->back()->withInput()->with('error', 'No se pudo actualizar el servicio: ' . implode(' ', $model->errors()));
         }
 
-        if ($imagen !== $imagenAnterior) {
-            $this->eliminarArchivo($imagenAnterior);
+        if ($cambioImagen) {
+            $this->imagenes()->eliminar($imagenAnterior);
         }
 
         Auditoria::registrar('servicio_actualizado', 'servicio', $id, [
@@ -219,7 +237,7 @@ class ServicioAdminController extends BaseController
             return redirect()->to(base_url('admin/servicios'))->with('error', 'No se pudo eliminar el servicio porque está asociado a otros registros.');
         }
 
-        $this->eliminarArchivo($servicio['imagen'] ?? null);
+        $this->imagenes()->eliminar($servicio['imagen'] ?? null);
         Auditoria::registrar('servicio_eliminado', 'servicio', $id, [
             'nombre' => $servicio['nombre_item'],
         ]);
@@ -311,58 +329,8 @@ class ServicioAdminController extends BaseController
         ];
     }
 
-    /**
-     * @return string|false|null Ruta relativa, false si hubo error, null si no se subió archivo.
-     */
-    private function guardarImagen(): string|false|null
+    private function imagenes(): CatalogoImagenes
     {
-        $archivo = $this->request->getFile('imagen');
-        if (! $archivo instanceof UploadedFile || $archivo->getError() === UPLOAD_ERR_NO_FILE) {
-            return null;
-        }
-
-        if (! $archivo->isValid()
-            || $archivo->getSize() > self::MAX_IMAGE_SIZE
-            || ! in_array($archivo->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true)) {
-            return false;
-        }
-
-        $destino = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'servicios';
-        if (! is_dir($destino) && ! mkdir($destino, 0755, true) && ! is_dir($destino)) {
-            log_message('error', 'Could not create the public service image directory.');
-
-            return false;
-        }
-
-        $nombre = $archivo->getRandomName();
-        try {
-            $archivo->move($destino, $nombre);
-        } catch (Throwable $exception) {
-            log_message('error', 'Failed to move a service image: ' . $exception->getMessage());
-
-            return false;
-        }
-
-        return 'uploads/servicios/' . $nombre;
-    }
-
-    private function eliminarArchivo(?string $imagen): void
-    {
-        if (! is_string($imagen) || $imagen === '') {
-            return;
-        }
-
-        $prefijo = 'uploads/servicios/';
-        if (! str_starts_with($imagen, $prefijo)) {
-            return;
-        }
-        $nombre = substr($imagen, strlen($prefijo));
-        if ($nombre === '' || basename($nombre) !== $nombre) {
-            return;
-        }
-        $ruta = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'servicios' . DIRECTORY_SEPARATOR . $nombre;
-        if (is_file($ruta) && ! unlink($ruta)) {
-            log_message('error', 'Could not remove service image: ' . $ruta);
-        }
+        return new CatalogoImagenes();
     }
 }
