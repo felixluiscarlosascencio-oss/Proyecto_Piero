@@ -24,7 +24,8 @@
     <h2>Cotización <?= esc($codigo) ?> · Versión <?= (int) ($cotizacion['version'] ?? 1) ?></h2>
     <div class="meta">
         <p><strong>Institución:</strong> <?= esc($cotizacion['nombre_colegio']) ?></p>
-        <p><strong>Promoción / sección:</strong> <?= esc($cotizacion['nombre_seccion'] ?: 'No especificada') ?></p>
+        <p><strong>Grado y sección:</strong> <?= esc($cotizacion['nombre_seccion'] ?: 'No especificada') ?></p>
+        <p><strong>Nombre de la promoción:</strong> <?= esc(($cotizacion['nombre_promocion'] ?? '') ?: 'No especificada') ?></p>
         <p><strong>Estudiantes:</strong> <?= esc($cotizacion['cantidad_estudiantes']) ?></p>
         <p><strong>Persona encargada:</strong> <?= esc($cotizacion['persona_encargada'] ?: 'Sin dato') ?></p>
         <p><strong>Teléfono / WhatsApp:</strong> <?= esc($cotizacion['telefono_contacto'] ?: 'Sin dato') ?></p>

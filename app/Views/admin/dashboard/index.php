@@ -2,6 +2,15 @@
 <?= $this->section('titulo') ?><?= ! empty($esReporte) ? 'Reportes' : 'Dashboard' ?><?= $this->endSection() ?>
 <?= $this->section('contenido') ?>
 <?php
+$puedeVerCotizaciones = \App\Libraries\AdminAccess::canAny([
+    'cotizaciones.solicitudes',
+    'cotizaciones.creadas',
+    'cotizaciones.vigentes',
+    'cotizaciones.historial',
+]);
+$puedeVerSolicitudes = \App\Libraries\AdminAccess::can('cotizaciones.solicitudes');
+$puedeVerVigentes = \App\Libraries\AdminAccess::can('cotizaciones.vigentes');
+$puedeVerReportes = \App\Libraries\AdminAccess::can('reportes.ver');
 $filtros = $filtrosTabla;
 $urlTabla = base_url(! empty($esReporte) ? 'admin/reportes' : 'admin/dashboard');
 $enlace = static function (array $cambios) use ($urlTabla, $filtros, $periodo, $desde, $hasta): string {
@@ -10,9 +19,7 @@ $enlace = static function (array $cambios) use ($urlTabla, $filtros, $periodo, $
         'desde' => $desde,
         'hasta' => $hasta,
         'tq' => $filtros['q'],
-        'testado' => $filtros['estado'],
-        'trevision' => $filtros['revision'],
-        'ttipo' => $filtros['tipo'],
+        'tetapa' => $filtros['etapa'],
         'tdesde' => $filtros['desde'],
         'thasta' => $filtros['hasta'],
         'torden' => $filtros['orden'],
@@ -77,16 +84,20 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
         <strong><?= number_format($documentosPeriodo) ?></strong>
         <small class="<?= $variacion >= 0 ? 'metric-positive' : 'metric-negative' ?>"><?= $variacion > 0 ? '+' : '' ?><?= number_format($variacion, 1) ?>% frente al periodo anterior</small>
     </article>
+    <?php if ($puedeVerSolicitudes): ?>
     <article class="panel metric-card">
         <div class="metric-heading"><span>Solicitudes por revisar</span><i class="metric-icon icon-pending" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></i></div>
         <strong><?= number_format($solicitudesPendientes) ?></strong>
         <small>Sin revisar o en revisión</small>
     </article>
+    <?php endif; ?>
+    <?php if ($puedeVerVigentes): ?>
     <article class="panel metric-card">
         <div class="metric-heading"><span>Cotizaciones vigentes</span><i class="metric-icon icon-approved" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></i></div>
         <strong><?= number_format($cotizacionesVigentes) ?></strong>
         <small>Enviadas y dentro de vigencia</small>
     </article>
+    <?php endif; ?>
     <?php if (! empty($puedeVerContratos)): ?>
     <article class="panel metric-card">
         <div class="metric-heading"><span>Monto contratado</span><i class="metric-icon icon-income" aria-hidden="true">S/</i></div>
@@ -103,16 +114,19 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
     <?php endif; ?>
 </div>
 
-<?php if (empty($esReporte)): ?>
+<?php if (empty($esReporte) && ($puedeVerSolicitudes || ! empty($puedeVerContratos))): ?>
 <section class="panel dashboard-tasks">
     <div class="panel-section-heading">
         <div>
             <h2>Pendientes de atención</h2>
             <p>Lo que necesita una acción hoy, sin mezclarlo con los indicadores analíticos.</p>
         </div>
+        <?php if ($puedeVerReportes): ?>
         <a class="button secondary compact" href="<?= base_url('admin/reportes') ?>">Ver reportes</a>
+        <?php endif; ?>
     </div>
     <div class="task-columns">
+        <?php if ($puedeVerSolicitudes): ?>
         <div class="task-block">
             <h3>Solicitudes por revisar <span class="nav-count"><?= (int) $solicitudesPendientes ?></span></h3>
             <?php if ($solicitudesRecientes === []): ?>
@@ -129,9 +143,13 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
                         </li>
                     <?php endforeach; ?>
                 </ul>
+                <?php if ($puedeVerSolicitudes): ?>
                 <a class="button primary compact" href="<?= base_url('admin/cotizaciones?vista=solicitudes') ?>">Revisar solicitudes</a>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
+        <?php if (! empty($puedeVerContratos)): ?>
         <div class="task-block">
             <h3>Contratos con avance pendiente</h3>
             <?php if ($contratosPendientes === []): ?>
@@ -150,6 +168,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
                 </ul>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
     </div>
 </section>
 <?php endif; ?>
@@ -175,6 +194,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
             <span><i class="legend-borrador"></i>Borradores <strong><?= number_format($graficoEstados['borradores']) ?></strong></span>
             <span><i class="legend-approved"></i>Vigentes <strong><?= number_format($graficoEstados['enviadas']) ?></strong></span>
             <span><i class="legend-aceptada"></i>Aceptadas <strong><?= number_format($graficoEstados['aceptadas']) ?></strong></span>
+            <span><i class="legend-contrato"></i>Contratos <strong><?= number_format($graficoEstados['contratos']) ?></strong></span>
             <span><i class="legend-rejected"></i>Rechazadas <strong><?= number_format($graficoEstados['rechazadas']) ?></strong></span>
         </div>
     </section>
@@ -204,7 +224,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
     <div class="panel-section-heading">
         <div>
             <h2>Últimas cotizaciones y solicitudes recibidas</h2>
-            <p>Búsqueda, filtros combinables, orden y paginación del lado del servidor.</p>
+            <p>Busca por código, institución o encargado y filtra por una sola etapa del flujo.</p>
         </div>
         <span class="chart-unit"><?= (int) $totalTabla ?> registros</span>
     </div>
@@ -218,27 +238,10 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
             <input type="search" name="tq" value="<?= esc($filtros['q']) ?>" placeholder="Código, institución, encargado o teléfono">
         </label>
         <label class="filter-field">
-            <span>Tipo</span>
-            <select name="ttipo">
-                <option value="">Todos</option>
-                <option value="solicitud" <?= $filtros['tipo'] === 'solicitud' ? 'selected' : '' ?>>Solicitudes</option>
-                <option value="cotizacion" <?= $filtros['tipo'] === 'cotizacion' ? 'selected' : '' ?>>Cotizaciones</option>
-                <option value="contrato" <?= $filtros['tipo'] === 'contrato' ? 'selected' : '' ?>>Con contrato</option>
-            </select>
-        </label>
-        <label class="filter-field">
-            <span>Estado comercial</span>
-            <select name="testado">
-                <?php foreach (['' => 'Todos', 'borrador' => 'Borrador', 'enviada' => 'Vigente', 'vencida' => 'Vencida', 'aceptada' => 'Aceptada', 'rechazada' => 'Rechazada'] as $valor => $etiqueta): ?>
-                    <option value="<?= esc($valor) ?>" <?= $filtros['estado'] === $valor ? 'selected' : '' ?>><?= esc($etiqueta) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-        <label class="filter-field">
-            <span>Revisión</span>
-            <select name="trevision">
-                <?php foreach (['' => 'Todas', 'SIN_REVISAR' => 'Sin revisar', 'EN_REVISION' => 'En revisión', 'REVISADA' => 'Revisada'] as $valor => $etiqueta): ?>
-                    <option value="<?= esc($valor) ?>" <?= $filtros['revision'] === $valor ? 'selected' : '' ?>><?= esc($etiqueta) ?></option>
+            <span>Etapa</span>
+            <select name="tetapa">
+                <?php foreach (['' => 'Todas las etapas', 'solicitud' => 'Solicitud', 'revisada' => 'Revisada', 'borrador' => 'Borrador', 'vigente' => 'Vigente', 'vencida' => 'Vencida', 'aceptada' => 'Aceptada', 'contrato' => 'Contrato', 'rechazada' => 'Rechazada'] as $valor => $etiqueta): ?>
+                    <option value="<?= esc($valor) ?>" <?= $filtros['etapa'] === $valor ? 'selected' : '' ?>><?= esc($etiqueta) ?></option>
                 <?php endforeach; ?>
             </select>
         </label>
@@ -252,7 +255,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
         </label>
         <div class="filter-actions">
             <button class="button primary compact" type="submit">Filtrar</button>
-            <a class="button secondary compact" href="<?= esc($enlace(['tq' => '', 'ttipo' => '', 'testado' => '', 'trevision' => '', 'tdesde' => '', 'thasta' => '', 'torden' => 'fecha', 'tdir' => 'desc', 'tpagina' => 1])) ?>">Limpiar</a>
+            <a class="button secondary compact" href="<?= esc($enlace(['tq' => '', 'tetapa' => '', 'tdesde' => '', 'thasta' => '', 'torden' => 'fecha', 'tdir' => 'desc', 'tpagina' => 1])) ?>">Limpiar</a>
         </div>
     </form>
 
@@ -265,37 +268,32 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
                     <tr>
                         <th><?= $ordenar('codigo', 'Código') ?></th>
                         <th><?= $ordenar('institucion', 'Institución') ?></th>
-                        <th>Tipo</th>
                         <th><?= $ordenar('total', 'Total') ?></th>
-                        <th>Estado</th>
-                        <th>Revisión</th>
+                        <th>Etapa</th>
                         <th><?= $ordenar('fecha', 'Fecha') ?></th>
                         <th>Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($tabla as $fila): ?>
-                        <?php
-                        $revision = (string) ($fila['estado_revision'] ?? 'SIN_REVISAR');
-                        $tipoFila = ! empty($fila['contrato_id']) ? 'Contrato' : ($fila['es_formal'] ? 'Cotización' : 'Solicitud');
-                        ?>
+
                         <tr>
                             <td><strong><?= esc($fila['codigo_visible']) ?></strong><?= $fila['es_formal'] ? '<br><small>Versión ' . (int) $fila['version'] . '</small>' : '' ?></td>
                             <td>
                                 <strong><?= esc($fila['nombre_colegio']) ?></strong>
                                 <br><small><?= esc($fila['persona_encargada'] ?: 'Sin encargado') ?><?= ! empty($fila['telefono_contacto']) ? ' · ' . esc($fila['telefono_contacto']) : '' ?></small>
                             </td>
-                            <td><?= esc($tipoFila) ?></td>
                             <td>S/ <?= number_format((float) $fila['total_seccion'], 2) ?></td>
-                            <td><span class="status status-<?= esc($fila['estado_efectivo']) ?>"><?= esc(\App\Models\CotizacionModel::etiquetaEstado($fila['estado_efectivo'])) ?></span></td>
-                            <td><span class="status status-revision-<?= esc(strtolower($revision)) ?>"><?= esc(\App\Models\CotizacionModel::etiquetaRevision($revision)) ?></span></td>
+                            <td><?= view('admin/cotizaciones/_etapa_badge', ['etapa' => $fila['etapa']]) ?></td>
                             <td><?= esc($fila['created_at'] ? date('d/m/Y H:i', strtotime($fila['created_at'])) : 'Sin fecha') ?></td>
                             <td>
                                 <div class="icon-actions">
+                                    <?php if ($puedeVerCotizaciones): ?>
                                     <a class="icon-button" href="<?= base_url('admin/cotizaciones/' . $fila['id'] . '/ver') ?>" title="Ver detalle" aria-label="Ver detalle de <?= esc($fila['codigo_visible']) ?>">
                                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg>
                                     </a>
-                                    <?php if ($fila['es_formal'] && (float) $fila['total_seccion'] > 0): ?>
+                                    <?php endif; ?>
+                                    <?php if ($puedeVerCotizaciones && $fila['es_formal'] && (float) $fila['total_seccion'] > 0): ?>
                                         <a class="icon-button" href="<?= base_url('admin/cotizaciones/' . $fila['id'] . '/pdf') ?>" title="Descargar PDF" aria-label="Descargar PDF de <?= esc($fila['codigo_visible']) ?>">
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
                                         </a>
@@ -330,7 +328,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
 (() => {
     const serie = <?= json_encode($grafico, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const estados = <?= json_encode($graficoEstados, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    const colors = ['#9E001F', '#121214', '#2E7D4F', '#2F7FB8', '#C0392B'];
+    const colors = ['#9E001F', '#121214', '#2E7D4F', '#2F7FB8', '#6B4C9A', '#C0392B'];
     const draw = (canvas, render) => {
         if (!canvas) return;
         const ratio = window.devicePixelRatio || 1;
@@ -400,7 +398,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
         });
     });
     const renderEstados = () => draw(document.getElementById('quotes-status-chart'), (context, width, height) => {
-        const valores = [estados.solicitudes, estados.borradores, estados.enviadas, estados.aceptadas, estados.rechazadas].map(Number);
+        const valores = [estados.solicitudes, estados.borradores, estados.enviadas, estados.aceptadas, estados.contratos, estados.rechazadas].map(Number);
         const total = valores.reduce((suma, valor) => suma + valor, 0);
         const cx = width / 2;
         const cy = height * 0.47;

@@ -43,8 +43,17 @@ class AuthFilter implements FilterInterface
                 ->with('error', 'Debes cambiar la contraseña temporal antes de continuar.');
         }
 
-        if (in_array('admin', $arguments ?? [], true) && ! AdminAccess::isAdmin()) {
-            return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
+        foreach ($arguments ?? [] as $argument) {
+            if (! is_string($argument) || $argument === '') {
+                continue;
+            }
+            if ($argument === 'admin' && ! AdminAccess::isAdmin()) {
+                return redirect()->to(AdminAccess::landingUrl())->with('error', 'No tienes permisos para realizar esta acción.');
+            }
+            if ($argument !== 'admin' && ! AdminAccess::can($argument)) {
+                return redirect()->to(AdminAccess::landingUrl())
+                    ->with('error', 'No tienes permisos para acceder a esa sección.');
+            }
         }
 
         return null;

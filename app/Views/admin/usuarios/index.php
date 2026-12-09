@@ -1,10 +1,48 @@
 <?= $this->extend('layouts/admin') ?>
 <?= $this->section('titulo') ?>Crear usuarios<?= $this->endSection() ?>
 <?= $this->section('contenido') ?>
+<?php
+$renderCargoSelect = static function (string $name, string $id, string $seleccionado, array $cargos): string {
+    $html = '<select name="' . esc($name, 'attr') . '" id="' . esc($id, 'attr') . '" required>';
+    $html .= '<option value="">Selecciona un cargo</option>';
+    foreach ($cargos as $cargo) {
+        $html .= '<option value="' . esc($cargo, 'attr') . '"' . ($seleccionado === $cargo ? ' selected' : '') . '>' . esc($cargo) . '</option>';
+    }
+    $html .= '</select>';
+
+    return $html;
+};
+$renderPermisos = static function (array $permissionGroups, array $seleccionados): string {
+    $html = '<div class="permission-groups">';
+    foreach ($permissionGroups as $key => $group) {
+        $permisos = $group['permissions'];
+        if ($key === 'cotizaciones') {
+            $abierto = array_intersect(array_keys($permisos), $seleccionados) !== [];
+            $html .= '<details class="permission-group" ' . ($abierto ? 'open' : '') . '>';
+            $html .= '<summary>' . esc($group['label']) . '<span class="permission-group-hint">Elige una o varias vistas</span></summary>';
+            $html .= '<div class="permission-list permission-list--nested">';
+            foreach ($permisos as $permission => $label) {
+                $html .= '<label><input type="checkbox" name="permisos[]" value="' . esc($permission, 'attr') . '"'
+                    . (in_array($permission, $seleccionados, true) ? ' checked' : '') . '>' . esc($label) . '</label>';
+            }
+            $html .= '</div></details>';
+            continue;
+        }
+
+        foreach ($permisos as $permission => $label) {
+            $html .= '<label class="permission-group-item"><input type="checkbox" name="permisos[]" value="' . esc($permission, 'attr') . '"'
+                . (in_array($permission, $seleccionados, true) ? ' checked' : '') . '>' . esc($label) . '</label>';
+        }
+    }
+    $html .= '</div>';
+
+    return $html;
+};
+?>
 <div class="page-heading">
     <div>
         <h1>Equipo de trabajo</h1>
-        <p>Administra las cuentas internas y sus permisos.</p>
+        <p>Administra las cuentas internas y las secciones que puede ver cada persona.</p>
     </div>
 </div>
 
@@ -21,8 +59,18 @@
 <?php if (! empty($esAdmin)): ?>
 <section class="panel quote-form">
     <h2>Crear cuenta del equipo</h2>
-    <?php $permisosAnteriores = old('permisos'); ?>
-    <?php if (! is_array($permisosAnteriores)): ?><?php $permisosAnteriores = []; ?><?php endif; ?>
+    <?php
+    $permisosAnteriores = old('permisos');
+    if (! is_array($permisosAnteriores)) {
+        $permisosAnteriores = [];
+    }
+    $permisosAnteriores = \App\Libraries\AdminAccess::normalizePermissions($permisosAnteriores);
+    $cargoAnterior = (string) old('cargo');
+    $cargoOtroAnterior = (string) old('cargo_otro');
+    if ($cargoAnterior === '' && $cargoOtroAnterior !== '') {
+        $cargoAnterior = 'Otro';
+    }
+    ?>
     <form action="<?= base_url('admin/usuarios') ?>" method="post">
         <?= csrf_field() ?>
         <div class="form-grid">
@@ -36,23 +84,15 @@
                 <input name="password" type="password" minlength="10" maxlength="255" autocomplete="new-password" required>
             </label>
             <label class="form-field">Cargo
-                <input name="cargo" maxlength="80" placeholder="Ej. Fotógrafo" value="<?= esc(old('cargo')) ?>" required>
+                <?= $renderCargoSelect('cargo', 'cargo-create', $cargoAnterior, $cargos) ?>
             </label>
-            <label class="form-field full">Rol
-                <select name="rol" required>
-                    <option value="">Selecciona un rol</option>
-                    <?php foreach ($roles as $rol): ?>
-                        <option value="<?= esc($rol) ?>" <?= old('rol') === $rol ? 'selected' : '' ?>><?= esc($rol) ?></option>
-                    <?php endforeach; ?>
-                </select>
+            <label class="form-field full cargo-otro" data-cargo-otro-for="cargo-create" <?= $cargoAnterior === 'Otro' ? '' : 'hidden' ?>>Cargo personalizado
+                <input name="cargo_otro" maxlength="80" value="<?= esc($cargoOtroAnterior) ?>" placeholder="Escribe el cargo" <?= $cargoAnterior === 'Otro' ? 'required' : '' ?>>
             </label>
-            <fieldset class="form-field full">
-                <legend>Permisos específicos</legend>
-                <div class="permission-list">
-                    <?php foreach ($permissions as $permission => $label): ?>
-                        <label><input type="checkbox" name="permisos[]" value="<?= esc($permission) ?>" <?= in_array($permission, $permisosAnteriores, true) ? 'checked' : '' ?>><?= esc($label) ?></label>
-                    <?php endforeach; ?>
-                </div>
+            <fieldset class="form-field full permissions-fieldset">
+                <legend>Secciones y permisos</legend>
+                <p class="form-hint">El Dashboard empieza desmarcado. Marca solo las secciones que esta cuenta puede ver.</p>
+                <?= $renderPermisos($permissionGroups, $permisosAnteriores) ?>
             </fieldset>
         </div>
         <button class="button primary" type="submit">Crear usuario</button>
@@ -67,14 +107,13 @@
     <?php else: ?>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>Nombre</th><th>Usuario</th><th>Cargo</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
+                <thead><tr><th>Nombre</th><th>Usuario</th><th>Cargo</th><th>Estado</th><th>Acciones</th></tr></thead>
                 <tbody>
                     <?php foreach ($usuarios as $usuario): ?>
                         <tr>
                             <td><?= esc($usuario['nombre'] ?: $usuario['usuario']) ?></td>
                             <td><?= esc($usuario['usuario']) ?></td>
                             <td><?= esc($usuario['cargo'] ?: 'Sin cargo') ?></td>
-                            <td><?= esc($usuario['rol']) ?></td>
                             <td>
                                 <?= (int) $usuario['activo'] === 1 ? 'Activo' : 'Inactivo' ?>
                                 <?php if ((int) ($usuario['debe_cambiar_password'] ?? 0) === 1): ?>
@@ -87,6 +126,17 @@
                                     || $usuario['rol'] === 'Dueno'; ?>
 
                                 <?php if (! empty($esAdmin) && $usuario['rol'] !== 'Dueno'): ?>
+                                <?php
+                                $permisosUsuario = json_decode($usuario['permisos_json'] ?? '[]', true);
+                                if (! is_array($permisosUsuario)) {
+                                    $permisosUsuario = [];
+                                }
+                                $permisosUsuario = \App\Libraries\AdminAccess::normalizePermissions($permisosUsuario);
+                                $cargoUsuario = (string) ($usuario['cargo'] ?? '');
+                                $cargoEnLista = in_array($cargoUsuario, $cargos, true) && $cargoUsuario !== 'Otro';
+                                $cargoSeleccionado = $cargoEnLista ? $cargoUsuario : 'Otro';
+                                $uniqueId = 'cargo-edit-' . (int) $usuario['id'];
+                                ?>
                                 <details>
                                     <summary>Editar</summary>
                                     <form class="quote-form" action="<?= base_url('admin/usuarios/' . $usuario['id']) ?>" method="post">
@@ -95,31 +145,22 @@
                                             <input name="nombre" maxlength="100" value="<?= esc($usuario['nombre']) ?>" required>
                                         </label>
                                         <label class="form-field">Cargo
-                                            <input name="cargo" maxlength="80" value="<?= esc($usuario['cargo']) ?>" required>
+                                            <?= $renderCargoSelect('cargo', $uniqueId, $cargoSeleccionado, $cargos) ?>
                                         </label>
-                                        <label class="form-field">Rol
-                                            <select name="rol" required>
-                                                <?php foreach ($roles as $rol): ?>
-                                                    <option value="<?= esc($rol) ?>" <?= $usuario['rol'] === $rol ? 'selected' : '' ?>><?= esc($rol) ?></option>
-                                                <?php endforeach; ?>
-                                            </select>
+                                        <label class="form-field cargo-otro" data-cargo-otro-for="<?= esc($uniqueId, 'attr') ?>" <?= $cargoSeleccionado === 'Otro' ? '' : 'hidden' ?>>Cargo personalizado
+                                            <input name="cargo_otro" maxlength="80" value="<?= esc($cargoEnLista ? '' : $cargoUsuario) ?>" placeholder="Escribe el cargo" <?= $cargoSeleccionado === 'Otro' ? 'required' : '' ?>>
                                         </label>
-                                        <?php $permisosUsuario = json_decode($usuario['permisos_json'] ?? '[]', true); ?>
-                                        <?php if (! is_array($permisosUsuario)): ?><?php $permisosUsuario = []; ?><?php endif; ?>
-                                        <fieldset class="form-field">
-                                            <legend>Permisos específicos</legend>
-                                            <div class="permission-list">
-                                                <?php foreach ($permissions as $permission => $label): ?>
-                                                    <label><input type="checkbox" name="permisos[]" value="<?= esc($permission) ?>" <?= in_array($permission, $permisosUsuario, true) ? 'checked' : '' ?>><?= esc($label) ?></label>
-                                                <?php endforeach; ?>
-                                            </div>
+                                        <fieldset class="form-field permissions-fieldset">
+                                            <legend>Secciones y permisos</legend>
+                                            <p class="form-hint">El Dashboard empieza desmarcado. Marca solo las secciones que esta cuenta puede ver.</p>
+                                            <?= $renderPermisos($permissionGroups, $permisosUsuario) ?>
                                         </fieldset>
                                         <button class="button primary" type="submit">Guardar cambios</button>
                                     </form>
                                 </details>
                                 <?php endif; ?>
 
-                                <?php if (! $protegida): ?>
+                                <?php if (! empty($esAdmin) && ! $protegida): ?>
                                     <form class="inline-form" action="<?= base_url('admin/usuarios/' . $usuario['id'] . '/estado') ?>" method="post">
                                         <?= csrf_field() ?>
                                         <button class="button secondary compact" type="submit">
@@ -174,5 +215,21 @@
         });
     });
     document.querySelector('[data-close-dialog]')?.addEventListener('click', () => deleteDialog.close());
+
+    document.querySelectorAll('[data-cargo-otro-for]').forEach((wrapper) => {
+        const select = document.getElementById(wrapper.dataset.cargoOtroFor);
+        const input = wrapper.querySelector('input[name="cargo_otro"]');
+        if (!select || !input) return;
+
+        const sync = () => {
+            const esOtro = select.value === 'Otro';
+            wrapper.hidden = !esOtro;
+            input.required = esOtro;
+            if (!esOtro) input.value = '';
+        };
+
+        select.addEventListener('change', sync);
+        sync();
+    });
 </script>
 <?= $this->endSection() ?>

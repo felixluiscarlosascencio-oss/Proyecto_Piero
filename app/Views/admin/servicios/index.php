@@ -2,6 +2,7 @@
 <?= $this->section('titulo') ?>Servicios<?= $this->endSection() ?>
 <?= $this->section('contenido') ?>
 <?php
+$puedeGestionar = \App\Libraries\AdminAccess::isAdmin();
 $etiquetas = [
     'cuadros-inicial'             => 'Cuadros Inicial',
     'cuadros-primaria-secundaria' => 'Cuadros Primaria y Secundaria',
@@ -18,10 +19,12 @@ $icono = static function (string $tipo): string {
 ?>
 <div class="page-heading">
     <h1>Servicios y catálogo</h1>
+    <?php if ($puedeGestionar): ?>
     <div class="action-row">
         <a class="button secondary compact" href="<?= base_url('admin/portafolios/nuevo') ?>">+ Portafolio</a>
         <a class="button primary compact" href="<?= base_url('admin/servicios/nuevo') ?>">+ Modelo</a>
     </div>
+    <?php endif; ?>
 </div>
 
 <?php if ($mensaje = session()->getFlashdata('mensaje')): ?><div class="alert success"><?= esc($mensaje) ?></div><?php endif; ?>
@@ -52,18 +55,22 @@ $icono = static function (string $tipo): string {
                 <p><strong>Modelos:</strong> <?= $totalModelos ?></p>
 
                 <div class="portfolio-actions">
+                    <?php if ($puedeGestionar): ?>
                     <a class="icon-button" href="<?= base_url('admin/servicios/nuevo?portafolio=' . $portafolio['id']) ?>" title="Agregar modelo a <?= esc($portafolio['titulo'], 'attr') ?>" aria-label="Agregar modelo a <?= esc($portafolio['titulo'], 'attr') ?>">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><?= $icono('plus') ?></svg>
                     </a>
+                    <?php endif; ?>
                     <button class="icon-button ver-portafolio" type="button" data-ver-portafolio="<?= (int) $portafolio['id'] ?>" title="Ver modelos de <?= esc($portafolio['titulo'], 'attr') ?>" aria-label="Ver modelos de <?= esc($portafolio['titulo'], 'attr') ?>" aria-expanded="false" aria-controls="modelos-portafolio-<?= (int) $portafolio['id'] ?>">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><?= $icono('eye') ?></svg>
                     </button>
+                    <?php if ($puedeGestionar): ?>
                     <form action="<?= base_url('admin/portafolios/' . $portafolio['id'] . '/eliminar') ?>" method="post" onsubmit="return confirm('¿Eliminar este portafolio?');">
                         <?= csrf_field() ?>
                         <button class="icon-button danger" type="submit" title="Eliminar" aria-label="Eliminar <?= esc($portafolio['titulo'], 'attr') ?>">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><?= $icono('trash') ?></svg>
                         </button>
                     </form>
+                    <?php endif; ?>
                 </div>
             </article>
         <?php endforeach; ?>
@@ -77,7 +84,9 @@ $icono = static function (string $tipo): string {
                     <h2>Modelos de <?= esc($portafolio['titulo']) ?></h2>
                     <span><?= count($modelos) ?> modelo<?= count($modelos) === 1 ? '' : 's' ?></span>
                 </div>
+                <?php if ($puedeGestionar): ?>
                 <a class="button secondary compact" href="<?= base_url('admin/portafolios/' . $portafolio['id'] . '/editar') ?>">Editar portafolio</a>
+                <?php endif; ?>
             </div>
 
             <?php if ($modelos === []): ?>
@@ -98,6 +107,7 @@ $icono = static function (string $tipo): string {
                                     <?= (int) ($servicio['activo'] ?? 0) === 1 ? 'Activo' : 'Inactivo' ?>
                                 </span>
                             </div>
+                            <?php if ($puedeGestionar): ?>
                             <div class="modelo-admin-card__acciones">
                                 <a class="button secondary compact" href="<?= base_url('admin/servicios/' . $servicio['id'] . '/editar') ?>">Editar</a>
                                 <form action="<?= base_url('admin/servicios/' . $servicio['id'] . '/eliminar') ?>" method="post" onsubmit="return confirm('¿Eliminar este modelo?');">
@@ -107,6 +117,7 @@ $icono = static function (string $tipo): string {
                                     </button>
                                 </form>
                             </div>
+                            <?php endif; ?>
                         </article>
                     <?php endforeach; ?>
                 </div>

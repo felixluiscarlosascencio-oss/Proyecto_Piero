@@ -9,12 +9,10 @@ use Config\Database;
 
 class UsuarioAdminController extends BaseController
 {
-    private const ROLES = ['Secretaria', 'Encargado', 'Fotografo', 'Produccion'];
-
     public function index()
     {
-        if (! AdminAccess::can('usuarios.editar')) {
-            return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
+        if (! AdminAccess::can('usuarios.ver')) {
+            return $this->sinPermiso('No tienes permisos para ver las cuentas del equipo.');
         }
 
         $usuarios = Database::connect()->table('usuarios')
@@ -24,28 +22,31 @@ class UsuarioAdminController extends BaseController
             ->getResultArray();
 
         return view('admin/usuarios/index', [
-            'usuarios'    => $usuarios,
-            'permissions' => AdminAccess::PERMISSIONS,
-            'roles'       => self::ROLES,
-            'esAdmin'     => AdminAccess::isAdmin(),
+            'usuarios'         => $usuarios,
+            'permissionGroups' => AdminAccess::PERMISSION_GROUPS,
+            'cargos'           => AdminAccess::CARGOS,
+            'esAdmin'          => AdminAccess::isAdmin(),
         ]);
     }
 
     public function crear()
     {
         if (! AdminAccess::isAdmin()) {
-            return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
+            return redirect()->to(AdminAccess::landingUrl())->with('error', 'No tienes permisos para realizar esta acción.');
         }
 
         $rules = [
-            'nombre'    => 'required|string|min_length[2]|max_length[100]',
-            'usuario'   => 'required|alpha_numeric_punct|min_length[3]|max_length[50]',
-            'cargo'     => 'required|string|min_length[2]|max_length[80]',
-            'rol'       => 'required|in_list[' . implode(',', self::ROLES) . ']',
+            'nombre'  => 'required|string|min_length[2]|max_length[100]',
+            'usuario' => 'required|alpha_numeric_punct|min_length[3]|max_length[50]',
         ];
 
         if (! $this->validate($rules)) {
             return redirect()->back()->withInput()->with('error', implode(' ', $this->validator->getErrors()));
+        }
+
+        $cargo = $this->cargoDesdeFormulario();
+        if ($cargo === null) {
+            return redirect()->back()->withInput()->with('error', 'Selecciona un cargo válido o escribe el cargo personalizado.');
         }
 
         $password = (string) $this->request->getPost('password');
@@ -66,8 +67,8 @@ class UsuarioAdminController extends BaseController
             'nombre'        => trim($this->request->getPost('nombre')),
             'usuario'       => trim($this->request->getPost('usuario')),
             'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-            'cargo'         => trim($this->request->getPost('cargo')),
-            'rol'           => $this->request->getPost('rol'),
+            'cargo'         => $cargo,
+            'rol'           => 'Encargado',
             'permisos_json' => json_encode($permissions, JSON_THROW_ON_ERROR),
             'creado_por'    => (int) session()->get('id_usuario'),
             'activo'        => 1,
@@ -75,10 +76,10 @@ class UsuarioAdminController extends BaseController
         ]);
         $nuevoId = (int) $db->insertID();
         Notificaciones::paraPermiso(
-            'usuarios.editar',
+            'usuarios.ver',
             'usuario_creado',
             'Nueva cuenta del equipo',
-            trim($this->request->getPost('nombre')) . ' · ' . $this->request->getPost('rol'),
+            trim($this->request->getPost('nombre')) . ' · ' . $cargo,
             'admin/usuarios',
             'usuario',
             $nuevoId
@@ -90,16 +91,19 @@ class UsuarioAdminController extends BaseController
     public function actualizar(int $id)
     {
         if (! AdminAccess::isAdmin()) {
-            return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
+            return redirect()->to(AdminAccess::landingUrl())->with('error', 'No tienes permisos para realizar esta acción.');
         }
 
         $rules = [
             'nombre' => 'required|string|min_length[2]|max_length[100]',
-            'cargo'  => 'required|string|min_length[2]|max_length[80]',
-            'rol'    => 'required|in_list[' . implode(',', self::ROLES) . ']',
         ];
         if (! $this->validate($rules)) {
             return redirect()->back()->withInput()->with('error', implode(' ', $this->validator->getErrors()));
+        }
+
+        $cargo = $this->cargoDesdeFormulario();
+        if ($cargo === null) {
+            return redirect()->back()->withInput()->with('error', 'Selecciona un cargo válido o escribe el cargo personalizado.');
         }
 
         $db = Database::connect();
@@ -115,15 +119,14 @@ class UsuarioAdminController extends BaseController
 
         $db->table('usuarios')->where('id', $id)->update([
             'nombre'        => trim($this->request->getPost('nombre')),
-            'cargo'         => trim($this->request->getPost('cargo')),
-            'rol'           => $this->request->getPost('rol'),
+            'cargo'         => $cargo,
             'permisos_json' => json_encode($permissions, JSON_THROW_ON_ERROR),
         ]);
         Notificaciones::crear(
             $id,
             'usuario_actualizado',
             'Tu cuenta fue actualizada',
-            'Un administrador actualizó tu cargo, rol o permisos.',
+            'Un administrador actualizó tu cargo o permisos.',
             'admin/usuarios',
             'usuario',
             $id
@@ -135,7 +138,7 @@ class UsuarioAdminController extends BaseController
     public function resetPassword(int $id)
     {
         if (! AdminAccess::isAdmin()) {
-            return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
+            return redirect()->to(AdminAccess::landingUrl())->with('error', 'No tienes permisos para realizar esta acción.');
         }
 
         if ($id === 1) {
@@ -176,8 +179,8 @@ class UsuarioAdminController extends BaseController
 
     public function cambiarEstado(int $id)
     {
-        if (! AdminAccess::can('usuarios.editar')) {
-            return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
+        if (! AdminAccess::isAdmin()) {
+            return redirect()->to(AdminAccess::landingUrl())->with('error', 'No tienes permisos para realizar esta acción.');
         }
 
         if ($id === 1) {
@@ -197,10 +200,10 @@ class UsuarioAdminController extends BaseController
         $nuevoEstado = (int) $usuario['activo'] === 1 ? 0 : 1;
         $db->table('usuarios')->where('id', $id)->update(['activo' => $nuevoEstado]);
         Notificaciones::paraPermiso(
-            'usuarios.editar',
+            'usuarios.ver',
             $nuevoEstado === 1 ? 'usuario_activado' : 'usuario_desactivado',
             $nuevoEstado === 1 ? 'Cuenta reactivada' : 'Cuenta desactivada',
-            $usuario['usuario'] . ' · ' . $usuario['rol'],
+            $usuario['usuario'] . ' · ' . ($usuario['cargo'] ?: 'Sin cargo'),
             'admin/usuarios',
             'usuario',
             $id
@@ -215,7 +218,7 @@ class UsuarioAdminController extends BaseController
     public function eliminar(int $id)
     {
         if (! AdminAccess::isAdmin()) {
-            return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
+            return redirect()->to(AdminAccess::landingUrl())->with('error', 'No tienes permisos para realizar esta acción.');
         }
 
         if ($id === 1) {
@@ -237,15 +240,34 @@ class UsuarioAdminController extends BaseController
 
         $db->table('usuarios')->where('id', $id)->delete();
         Notificaciones::paraPermiso(
-            'usuarios.editar',
+            'usuarios.ver',
             'usuario_eliminado',
             'Cuenta del equipo eliminada',
-            $usuario['usuario'] . ' · ' . $usuario['rol'],
+            $usuario['usuario'] . ' · ' . ($usuario['cargo'] ?: 'Sin cargo'),
             'admin/usuarios',
             'usuario',
             $id
         );
 
         return redirect()->to(base_url('admin/usuarios'))->with('mensaje', 'Cuenta eliminada.');
+    }
+
+    private function cargoDesdeFormulario(): ?string
+    {
+        $seleccionado = $this->postString('cargo');
+        if (! in_array($seleccionado, AdminAccess::CARGOS, true)) {
+            return null;
+        }
+
+        if ($seleccionado === 'Otro') {
+            $personalizado = $this->postString('cargo_otro');
+            if ($personalizado === '' || mb_strlen($personalizado) > 80) {
+                return null;
+            }
+
+            return $personalizado;
+        }
+
+        return $seleccionado;
     }
 }

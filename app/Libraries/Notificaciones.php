@@ -123,17 +123,9 @@ class Notificaciones
         if (is_string($permisos)) {
             $permisos = json_decode($permisos, true);
         }
-        if (is_array($permisos) && $permisos !== []) {
-            return in_array($permiso, $permisos, true);
-        }
 
-        $porDefecto = [
-            'Secretaria' => ['cotizaciones.ver', 'cotizaciones.eliminar', 'contratos.ver', 'contratos.editar'],
-            'Encargado'  => ['cotizaciones.ver', 'cotizaciones.eliminar', 'contratos.ver', 'contratos.editar'],
-            'Fotografo'  => ['cotizaciones.ver', 'contratos.ver'],
-            'Produccion' => ['cotizaciones.ver', 'contratos.ver', 'contratos.editar'],
-        ];
+        $permisos = AdminAccess::normalizePermissions(is_array($permisos) ? $permisos : []);
 
-        return in_array($permiso, $porDefecto[(string) ($usuario['rol'] ?? '')] ?? [], true);
+        return in_array($permiso, $permisos, true);
     }
 }

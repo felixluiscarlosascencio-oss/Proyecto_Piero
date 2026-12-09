@@ -12,18 +12,19 @@ $routes->post('logout', 'AuthController::logout');
 $routes->post('cotizaciones/solicitar', 'SolicitudCotizacionController::crear');
 
 $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
-    $routes->get('/', 'DashboardController::index');
-    $routes->get('dashboard', 'DashboardController::index');
+    $routes->get('/', 'DashboardController::index', ['filter' => 'auth:dashboard.ver']);
+    $routes->get('dashboard', 'DashboardController::index', ['filter' => 'auth:dashboard.ver']);
+    $routes->get('sin-acceso', 'AuthController::sinAcceso');
     $routes->get('cambiar-password', 'AuthController::mostrarCambioPassword');
     $routes->post('cambiar-password', 'AuthController::cambiarPassword');
-    $routes->get('reportes', 'DashboardController::reportes');
+    $routes->get('reportes', 'DashboardController::reportes', ['filter' => 'auth:reportes.ver']);
     $routes->get('buscar', 'DashboardController::buscar');
     $routes->get('notificaciones', 'NotificacionController::index');
     $routes->post('notificaciones/leer-todas', 'NotificacionController::marcarTodas');
     $routes->post('notificaciones/(:num)/leer', 'NotificacionController::marcarLeida/$1');
     $routes->get('cotizaciones', 'CotizacionController::index');
-    $routes->get('cotizaciones/historial', 'CotizacionController::historial');
-    $routes->get('cotizaciones/vigentes', 'CotizacionController::vigentes');
+    $routes->get('cotizaciones/historial', 'CotizacionController::historial', ['filter' => 'auth:cotizaciones.historial']);
+    $routes->get('cotizaciones/vigentes', 'CotizacionController::vigentes', ['filter' => 'auth:cotizaciones.vigentes']);
     $routes->get('cotizaciones/nueva', 'CotizacionController::nueva', ['filter' => 'auth:admin']);
     $routes->get('cotizaciones/(:num)/duplicar', 'CotizacionController::duplicar/$1', ['filter' => 'auth:admin']);
     $routes->post('cotizaciones/crear', 'CotizacionController::crear', ['filter' => 'auth:admin']);
@@ -38,11 +39,11 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->post('cotizaciones/(:num)/contrato', 'CotizacionController::pasarAContrato/$1', ['filter' => 'auth:admin']);
     $routes->get('cotizaciones/(:num)/pdf', 'CotizacionController::descargarPdf/$1');
 
-    $routes->get('usuarios', 'UsuarioAdminController::index');
+    $routes->get('usuarios', 'UsuarioAdminController::index', ['filter' => 'auth:usuarios.ver']);
     $routes->post('usuarios', 'UsuarioAdminController::crear', ['filter' => 'auth:admin']);
     $routes->post('usuarios/(:num)', 'UsuarioAdminController::actualizar/$1', ['filter' => 'auth:admin']);
     $routes->post('usuarios/(:num)/eliminar', 'UsuarioAdminController::eliminar/$1', ['filter' => 'auth:admin']);
-    $routes->post('usuarios/(:num)/estado', 'UsuarioAdminController::cambiarEstado/$1');
+    $routes->post('usuarios/(:num)/estado', 'UsuarioAdminController::cambiarEstado/$1', ['filter' => 'auth:admin']);
     $routes->post('usuarios/(:num)/reset-password', 'UsuarioAdminController::resetPassword/$1', ['filter' => 'auth:admin']);
 
     $routes->get('solicitudes', 'SolicitudAdminController::index', ['filter' => 'auth:admin']);
@@ -56,7 +57,7 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->post('portafolios/(:num)', 'PortafolioAdminController::actualizar/$1', ['filter' => 'auth:admin']);
     $routes->post('portafolios/(:num)/eliminar', 'PortafolioAdminController::eliminar/$1', ['filter' => 'auth:admin']);
 
-    $routes->get('servicios', 'ServicioAdminController::index', ['filter' => 'auth:admin']);
+    $routes->get('servicios', 'ServicioAdminController::index', ['filter' => 'auth:servicios.ver']);
     $routes->get('servicios/nuevo', 'ServicioAdminController::nuevo', ['filter' => 'auth:admin']);
     $routes->post('servicios', 'ServicioAdminController::crear', ['filter' => 'auth:admin']);
     $routes->get('servicios/(:num)/editar', 'ServicioAdminController::editar/$1', ['filter' => 'auth:admin']);

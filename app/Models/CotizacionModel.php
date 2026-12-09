@@ -36,6 +36,7 @@ class CotizacionModel extends Model
     protected $allowedFields    = [
         'nombre_colegio',
         'nombre_seccion',
+        'nombre_promocion',
         'persona_encargada',
         'telefono_contacto',
         'distrito',
@@ -97,6 +98,56 @@ class CotizacionModel extends Model
             self::ESTADO_CONVERTIDA  => 'Convertida a contrato',
             self::ESTADO_REEMPLAZADA => 'Versión histórica',
             default                  => ucfirst($estado),
+        };
+    }
+
+    /**
+     * Etapa principal que se muestra en tarjetas, tablas y filtros.
+     *
+     * Prioriza el resultado del flujo para evitar estados contradictorios:
+     * Contrato > Rechazada > Vigente/Vencida > Aceptada > Borrador, y para
+     * las solicitudes: Revisada > Solicitud.
+     *
+     * @param array<string, mixed> $cotizacion
+     */
+    public static function etapaVisible(array $cotizacion, ?int $contratoId = null): string
+    {
+        $contratoId ??= (int) ($cotizacion['contrato_id'] ?? 0);
+
+        if (! self::esCotizacionFormal($cotizacion)) {
+            return (string) ($cotizacion['estado_revision'] ?? self::REVISION_SIN_REVISAR) === self::REVISION_REVISADA
+                ? 'revisada'
+                : 'solicitud';
+        }
+
+        if ($contratoId > 0) {
+            return 'contrato';
+        }
+
+        return match (self::estadoEfectivo($cotizacion)) {
+            self::ESTADO_RECHAZADA   => 'rechazada',
+            self::ESTADO_VENCIDA     => 'vencida',
+            self::ESTADO_ENVIADA     => 'vigente',
+            self::ESTADO_CONVERTIDA  => 'contrato',
+            self::ESTADO_ACEPTADA    => 'aceptada',
+            self::ESTADO_REEMPLAZADA => 'reemplazada',
+            default                  => 'borrador',
+        };
+    }
+
+    public static function etiquetaEtapa(string $etapa): string
+    {
+        return match ($etapa) {
+            'solicitud'  => 'Solicitud',
+            'revisada'   => 'Revisada',
+            'borrador'   => 'Borrador',
+            'vigente'    => 'Vigente',
+            'vencida'    => 'Vencida',
+            'aceptada'   => 'Aceptada',
+            'contrato'   => 'Contrato',
+            'rechazada'  => 'Rechazada',
+            'reemplazada' => 'Reemplazada',
+            default      => ucfirst($etapa),
         };
     }
 

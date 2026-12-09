@@ -58,7 +58,7 @@ class SolicitudAdminController extends BaseController
                     || $db->table('solicitudes_cotizacion')->where('cotizacion_origen_id', $cotizacion['id'])->countAllResults() > 0) {
                     $db->transRollback();
 
-                    return redirect()->to(base_url('admin/solicitudes'))->with('error', 'Las versiones históricas vinculadas se conservan para auditoría y no se pueden eliminar.');
+                    return redirect()->to(base_url('admin/solicitudes'))->with('error', 'Las versiones históricas vinculadas se conservan y no se pueden eliminar.');
                 }
                 if ($db->table('contratos')->where('cotizacion_id', $cotizacion['id'])->countAllResults() > 0) {
                     $db->transRollback();
@@ -70,6 +70,7 @@ class SolicitudAdminController extends BaseController
 
                     return redirect()->to(base_url('admin/solicitudes'))->with('error', 'No se pudo eliminar la cotización.');
                 }
+                $db->table('eventos_comerciales')->where('cotizacion_id', (int) $cotizacion['id'])->delete();
             } else {
                 $db->transRollback();
 

@@ -28,14 +28,12 @@
     <section class="panel table-wrap">
         <table class="data-table version-history-table">
             <thead>
-                <tr><th>Código</th><th>Institución</th><th>Versión</th><th>Total</th><th>Estado</th><th>Revisión</th><th>Fecha</th><th>Acciones</th></tr>
+                <tr><th>Código</th><th>Institución</th><th>Versión</th><th>Total</th><th>Etapa</th><th>Fecha</th><th>Acciones</th></tr>
             </thead>
             <tbody>
                 <?php foreach ($cotizaciones as $cotizacion): ?>
                     <?php
                     $codigo = (string) $cotizacion['codigo_cotizacion'];
-                    $estado = (string) $cotizacion['estado_efectivo'];
-                    $revision = (string) ($cotizacion['estado_revision'] ?? 'SIN_REVISAR');
                     $totalVersiones = (int) ($cotizacion['total_versiones'] ?? 1);
                     $versiones = $versionesPorCodigo[$codigo] ?? [];
                     $detalleId = 'versiones-' . (int) $cotizacion['id'];
@@ -49,8 +47,7 @@
                             <?php if (! empty($cotizacion['contrato_id'])): ?><br><small>Contrato <?= esc($cotizacion['contrato_codigo'] ?? '#' . $cotizacion['contrato_id']) ?></small><?php endif; ?>
                         </td>
                         <td>S/ <?= number_format((float) $cotizacion['total_seccion'], 2) ?></td>
-                        <td><span class="status status-<?= esc($estado) ?>"><?= esc(\App\Models\CotizacionModel::etiquetaEstado($estado)) ?></span></td>
-                        <td><span class="status status-revision-<?= esc(strtolower($revision)) ?>"><?= esc(\App\Models\CotizacionModel::etiquetaRevision($revision)) ?></span></td>
+                        <td><?= view('admin/cotizaciones/_etapa_badge', ['etapa' => $cotizacion['etapa']]) ?></td>
                         <td><?= esc($cotizacion['created_at'] ? date('d/m/Y H:i', strtotime($cotizacion['created_at'])) : 'Sin fecha') ?></td>
                         <td>
                             <div class="icon-actions">
@@ -70,7 +67,7 @@
                         </td>
                     </tr>
                     <tr class="version-detail-row" id="<?= esc($detalleId) ?>" hidden>
-                        <td colspan="8">
+                        <td colspan="7">
                             <div class="version-detail-panel">
                                 <div class="version-detail-heading">
                                     <strong>Versiones de <?= esc($codigo) ?></strong>

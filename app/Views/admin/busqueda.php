@@ -41,10 +41,10 @@
     <section class="panel">
         <h2>Usuarios</h2>
         <div class="table-wrap"><table class="data-table">
-            <thead><tr><th>Nombre</th><th>Usuario</th><th>Cargo</th><th>Rol</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Nombre</th><th>Usuario</th><th>Cargo</th><th>Estado</th></tr></thead>
             <tbody><?php foreach ($usuarios as $usuario): ?><tr>
                 <td><?= esc($usuario['nombre'] ?? '') ?></td><td><?= esc($usuario['usuario'] ?? '') ?></td>
-                <td><?= esc($usuario['cargo'] ?? '') ?></td><td><?= esc($usuario['rol'] ?? '') ?></td>
+                <td><?= esc($usuario['cargo'] ?? '') ?></td>
                 <td><?= (int) ($usuario['activo'] ?? 0) === 1 ? 'Activo' : 'Inactivo' ?></td>
             </tr><?php endforeach; ?></tbody>
         </table></div>

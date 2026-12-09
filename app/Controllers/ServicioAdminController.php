@@ -13,8 +13,8 @@ class ServicioAdminController extends BaseController
 {
     public function index()
     {
-        if (! AdminAccess::isAdmin()) {
-            return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No tienes permisos para realizar esta acción.');
+        if (! AdminAccess::can('servicios.ver')) {
+            return $this->sinPermiso('No tienes permisos para ver servicios.');
         }
 
         $portafolios = (new PortafolioModel())
@@ -101,7 +101,7 @@ class ServicioAdminController extends BaseController
         }
 
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'servicios.ver',
             'servicio_creado',
             'Servicio agregado al catálogo',
             (string) $this->request->getPost('nombre_item'),
@@ -191,7 +191,7 @@ class ServicioAdminController extends BaseController
         }
 
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'servicios.ver',
             'servicio_actualizado',
             'Servicio actualizado en el catálogo',
             (string) $this->request->getPost('nombre_item'),
@@ -227,7 +227,7 @@ class ServicioAdminController extends BaseController
 
         $this->imagenes()->eliminar($servicio['imagen'] ?? null);
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'servicios.ver',
             'servicio_eliminado',
             'Servicio retirado del catálogo',
             (string) $servicio['nombre_item'],

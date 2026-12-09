@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\AdminAccess;
 use App\Libraries\Notificaciones;
 use App\Libraries\Text;
 use Config\Database;
@@ -14,7 +15,7 @@ class AuthController extends BaseController
     public function login()
     {
         if (session()->get('logged_in') === true) {
-            return redirect()->to(base_url('admin/dashboard'));
+            return redirect()->to(AdminAccess::landingUrl());
         }
 
         return view('admin/login');
@@ -68,7 +69,7 @@ class AuthController extends BaseController
             'nombre'     => ($user['nombre'] ?? '') !== '' ? $user['nombre'] : $user['usuario'],
             'cargo'      => $user['cargo'] ?? '',
             'rol'        => $user['rol'],
-            'permisos'   => is_array($permisos) ? $permisos : null,
+            'permisos'   => AdminAccess::normalizePermissions(is_array($permisos) ? $permisos : []),
             'isLoggedIn' => true,
             'logged_in'  => true,
         ]);
@@ -78,7 +79,7 @@ class AuthController extends BaseController
                 ->with('error', 'Debes cambiar la contraseña temporal antes de continuar.');
         }
 
-        return redirect()->to(base_url('admin/dashboard'));
+        return redirect()->to(AdminAccess::landingUrl());
     }
 
     public function mostrarCambioPassword()
@@ -135,7 +136,12 @@ class AuthController extends BaseController
             $userId
         );
 
-        return redirect()->to(base_url('admin/dashboard'))->with('mensaje', 'Contraseña actualizada.');
+        return redirect()->to(AdminAccess::landingUrl())->with('mensaje', 'Contraseña actualizada.');
+    }
+
+    public function sinAcceso()
+    {
+        return view('admin/sin-acceso');
     }
 
     public function logout()

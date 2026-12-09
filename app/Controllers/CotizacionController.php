@@ -8,6 +8,7 @@ use App\Libraries\ContratoEtapas;
 use App\Libraries\DocumentoCodigo;
 use App\Libraries\Notificaciones;
 use App\Models\CotizacionModel;
+use App\Models\PortafolioModel;
 use App\Models\ServicioModel;
 use App\Models\SolicitudAdminModel;
 use Dompdf\Dompdf;
@@ -28,12 +29,36 @@ class CotizacionController extends BaseController
 
     private function listar(bool $soloVigentes)
     {
-        if (! AdminAccess::can('cotizaciones.ver')) {
-            return $this->sinPermiso('No tienes permisos para ver cotizaciones.');
+        $vista = (string) ($this->request->getGet('vista') ?? '');
+
+        if ($soloVigentes) {
+            if (! AdminAccess::can('cotizaciones.vigentes')) {
+                return $this->sinPermiso('No tienes permisos para ver las cotizaciones vigentes.');
+            }
+        } elseif (! AdminAccess::isAdmin()) {
+            $vistasPermitidas = [
+                'solicitudes' => 'cotizaciones.solicitudes',
+                'creadas'     => 'cotizaciones.creadas',
+            ];
+
+            if ($vista === '') {
+                $destino = AdminAccess::firstCotizacionPath();
+
+                return $destino !== null
+                    ? redirect()->to($destino)
+                    : $this->sinPermiso('No tienes permisos para ver cotizaciones.');
+            }
+
+            if (! isset($vistasPermitidas[$vista]) || ! AdminAccess::can($vistasPermitidas[$vista])) {
+                $destino = AdminAccess::firstCotizacionPath();
+
+                return $destino !== null
+                    ? redirect()->to($destino)->with('error', 'No tienes permisos para ver esa vista de cotizaciones.')
+                    : $this->sinPermiso('No tienes permisos para ver cotizaciones.');
+            }
         }
 
         $db = db_connect();
-        $vista = (string) ($this->request->getGet('vista') ?? '');
         $query = $db->table('solicitudes_cotizacion s')
             ->select('s.*, c.id AS contrato_id, c.codigo AS contrato_codigo, c.estado_contrato')
             ->join('contratos c', 'c.cotizacion_id = s.id', 'left')
@@ -73,8 +98,40 @@ class CotizacionController extends BaseController
             ->groupEnd();
         }
 
-        $filtroEstado = (string) ($this->request->getGet('estado') ?? '');
-        $this->aplicarFiltroEstado($query, $filtroEstado, 's');
+        $opcionesEstado = match (true) {
+            $soloVigentes => [],
+            $vista === 'solicitudes' => [
+                ''          => 'Todas las solicitudes',
+                'solicitud' => 'Solicitud',
+                'revisada'  => 'Revisada',
+            ],
+            $vista === 'creadas' => [
+                ''          => 'Todas las cotizaciones',
+                'borrador'  => 'Borrador',
+                'vigente'   => 'Vigente',
+                'vencida'   => 'Vencida',
+                'aceptada'  => 'Aceptada',
+                'contrato'  => 'Contrato',
+                'rechazada' => 'Rechazada',
+            ],
+            default => [
+                ''          => 'Todas las etapas',
+                'solicitud' => 'Solicitud',
+                'revisada'  => 'Revisada',
+                'borrador'  => 'Borrador',
+                'vigente'   => 'Vigente',
+                'vencida'   => 'Vencida',
+                'aceptada'  => 'Aceptada',
+                'contrato'  => 'Contrato',
+                'rechazada' => 'Rechazada',
+            ],
+        };
+
+        $filtroEstado = trim((string) ($this->request->getGet('estado') ?? ''));
+        if (! array_key_exists($filtroEstado, $opcionesEstado)) {
+            $filtroEstado = '';
+        }
+        $this->aplicarFiltroEstado($query, $filtroEstado, 's', 'c');
 
         $total = (int) $query->countAllResults(false);
         $porPagina = 20;
@@ -88,27 +145,29 @@ class CotizacionController extends BaseController
         foreach ($cotizaciones as &$cotizacion) {
             $cotizacion['servicios'] = json_decode((string) $cotizacion['servicios_json'], true) ?: [];
             $cotizacion['estado_efectivo'] = CotizacionModel::estadoEfectivo($cotizacion);
+            $cotizacion['etapa'] = CotizacionModel::etapaVisible($cotizacion, (int) ($cotizacion['contrato_id'] ?? 0));
             $cotizacion['codigo_visible'] = CotizacionModel::codigoVisible($cotizacion);
             $cotizacion['es_formal'] = CotizacionModel::esCotizacionFormal($cotizacion);
         }
         unset($cotizacion);
 
         return view('admin/cotizaciones/index', [
-            'cotizaciones' => $cotizaciones,
-            'vigentes'     => $soloVigentes,
-            'puedeCrear'   => AdminAccess::isAdmin(),
-            'texto'        => $texto,
-            'filtroEstado' => $filtroEstado,
-            'total'        => $total,
-            'pagina'       => $pagina,
-            'totalPaginas' => $totalPaginas,
-            'vista'        => $vista,
+            'cotizaciones'   => $cotizaciones,
+            'vigentes'       => $soloVigentes,
+            'puedeCrear'     => AdminAccess::isAdmin(),
+            'texto'          => $texto,
+            'filtroEstado'   => $filtroEstado,
+            'opcionesEstado' => $opcionesEstado,
+            'total'          => $total,
+            'pagina'         => $pagina,
+            'totalPaginas'   => $totalPaginas,
+            'vista'          => $vista,
         ]);
     }
 
     public function historial()
     {
-        if (! AdminAccess::can('cotizaciones.ver')) {
+        if (! AdminAccess::can('cotizaciones.historial')) {
             return $this->sinPermiso('No tienes permisos para ver el historial de cotizaciones.');
         }
 
@@ -149,6 +208,7 @@ class CotizacionController extends BaseController
         $cotizaciones = $constructor()->limit($porPagina, ($pagina - 1) * $porPagina)->get()->getResultArray();
         foreach ($cotizaciones as &$cotizacion) {
             $cotizacion['estado_efectivo'] = CotizacionModel::estadoEfectivo($cotizacion);
+            $cotizacion['etapa'] = CotizacionModel::etapaVisible($cotizacion, (int) ($cotizacion['contrato_id'] ?? 0));
         }
         unset($cotizacion);
 
@@ -188,7 +248,7 @@ class CotizacionController extends BaseController
         }
 
         return view('admin/cotizaciones/nueva', [
-            'serviciosCatalogo' => $this->catalogoServicios(),
+            'portafolios' => $this->portafoliosConServicios(),
             'duplicada' => null,
         ]);
     }
@@ -226,7 +286,7 @@ class CotizacionController extends BaseController
         $cotizacion['servicios'] = $servicios;
 
         return view('admin/cotizaciones/nueva', [
-            'serviciosCatalogo' => $this->catalogoServicios(),
+            'portafolios' => $this->portafoliosConServicios(),
             'duplicada' => $cotizacion,
         ]);
     }
@@ -240,6 +300,7 @@ class CotizacionController extends BaseController
         $datos = [
             'nombre_colegio'       => $this->postString('nombre_colegio'),
             'nombre_seccion'       => $this->postString('nombre_seccion'),
+            'nombre_promocion'     => $this->postString('nombre_promocion'),
             'cantidad_estudiantes' => $this->postString('cantidad_estudiantes'),
             'persona_encargada'    => $this->postString('persona_encargada'),
             'telefono_contacto'    => $this->postString('telefono_contacto'),
@@ -248,6 +309,7 @@ class CotizacionController extends BaseController
         $validation->setRules([
             'nombre_colegio'       => 'required|string|max_length[150]',
             'nombre_seccion'       => 'permit_empty|string|max_length[120]',
+            'nombre_promocion'     => 'permit_empty|string|max_length[120]',
             'cantidad_estudiantes' => 'required|integer|greater_than[0]|less_than_equal_to[999]',
             'persona_encargada'    => 'required|string|max_length[150]',
             'telefono_contacto'    => 'required|string|exact_length[9]',
@@ -317,6 +379,7 @@ class CotizacionController extends BaseController
             $registro = [
                 'nombre_colegio'       => $datos['nombre_colegio'],
                 'nombre_seccion'       => $datos['nombre_seccion'] !== '' ? $datos['nombre_seccion'] : null,
+                'nombre_promocion'     => $datos['nombre_promocion'] !== '' ? $datos['nombre_promocion'] : null,
                 'persona_encargada'    => $datos['persona_encargada'],
                 'telefono_contacto'    => $datos['telefono_contacto'],
                 'cantidad_estudiantes' => $cantidad,
@@ -356,7 +419,7 @@ class CotizacionController extends BaseController
         }
 
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'cotizaciones.creadas',
             'cotizacion_creada',
             'Cotización ' . $codigoCotizacion . ' creada',
             'Versión ' . $version . ' · ' . $datos['nombre_colegio'],
@@ -373,7 +436,7 @@ class CotizacionController extends BaseController
 
     public function ver(int $id)
     {
-        if (! AdminAccess::can('cotizaciones.ver')) {
+        if (! AdminAccess::canAny(['cotizaciones.solicitudes', 'cotizaciones.creadas', 'cotizaciones.vigentes', 'cotizaciones.historial'])) {
             return $this->sinPermiso('No tienes permisos para ver cotizaciones.');
         }
 
@@ -394,6 +457,7 @@ class CotizacionController extends BaseController
         $formal = CotizacionModel::esCotizacionFormal($cotizacion);
         $codigo = (string) ($cotizacion['codigo_cotizacion'] ?? '');
         $contrato = $formal ? $this->contratoDeCodigo($codigo, true) : null;
+        $cotizacion['etapa'] = CotizacionModel::etapaVisible($cotizacion, (int) ($contrato['id'] ?? 0));
 
         $versiones = [];
         if ($formal) {
@@ -549,7 +613,7 @@ class CotizacionController extends BaseController
         }
 
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'cotizaciones.creadas',
             'cotizacion_precios',
             'Precios definidos en ' . $codigo,
             'Total S/ ' . number_format($total, 2) . ' · ' . ($cotizacion['nombre_colegio'] ?? 'Institución'),
@@ -580,7 +644,7 @@ class CotizacionController extends BaseController
         $model->update($id, ['estado_revision' => CotizacionModel::REVISION_EN_REVISION]);
         $this->registrarEvento(db_connect(), 'revision_iniciada', $id, null, []);
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'cotizaciones.solicitudes',
             'solicitud_en_revision',
             'Solicitud en revisión',
             ($cotizacion['codigo_solicitud'] ?? 'Solicitud #' . $id) . ' · ' . ($cotizacion['nombre_colegio'] ?? 'Institución'),
@@ -605,7 +669,7 @@ class CotizacionController extends BaseController
         }
         if (! $this->puedeEliminar($cotizacion, CotizacionModel::esCotizacionFormal($cotizacion), (string) ($cotizacion['codigo_cotizacion'] ?? ''))) {
             return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
-                ->with('error', 'Esta cotización tiene historial de auditoría, versiones posteriores o un contrato vinculado; debe conservarse.');
+                ->with('error', 'Esta cotización tiene versiones posteriores o un contrato vinculado; debe conservarse.');
         }
 
         if (! AdminAccess::isAdmin()) {
@@ -634,10 +698,20 @@ class CotizacionController extends BaseController
                 ->with('mensaje', 'La eliminación quedó pendiente de aprobación del administrador.');
         }
 
-        if (! $model->delete($id)) {
+        $db = db_connect();
+        $db->transBegin();
+        try {
+            if (! $model->delete($id)) {
+                throw new \RuntimeException('No se pudo eliminar la cotización.');
+            }
+            $db->table('eventos_comerciales')->where('cotizacion_id', $id)->delete();
+            $db->transCommit();
+        } catch (\Throwable $exception) {
+            $db->transRollback();
+            log_message('error', 'Failed to delete quote #' . $id . ': ' . $exception->getMessage());
+
             return redirect()->to(base_url('admin/cotizaciones'))->with('error', 'No se pudo eliminar la cotización.');
         }
-
 
         return redirect()->to(base_url('admin/cotizaciones'))->with('mensaje', 'Cotización eliminada.');
     }
@@ -722,7 +796,7 @@ class CotizacionController extends BaseController
         }
 
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'cotizaciones.vigentes',
             'cotizacion_enviada',
             'Cotización ' . $codigo . ' enviada',
             'Vigente hasta ' . date('d/m/Y', strtotime($venceEn)) . '.',
@@ -806,7 +880,7 @@ class CotizacionController extends BaseController
         }
 
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'cotizaciones.vigentes',
             $aceptar ? 'cotizacion_aceptada' : 'cotizacion_rechazada',
             'Cotización ' . $cotizacion['codigo_cotizacion'] . ($aceptar ? ' aceptada' : ' rechazada'),
             $cotizacion['nombre_colegio'],
@@ -928,7 +1002,7 @@ class CotizacionController extends BaseController
 
     public function descargarPdf(int $id)
     {
-        if (! AdminAccess::can('cotizaciones.ver')) {
+        if (! AdminAccess::canAny(['cotizaciones.solicitudes', 'cotizaciones.creadas', 'cotizaciones.vigentes', 'cotizaciones.historial'])) {
             return $this->sinPermiso('No tienes permiso para descargar cotizaciones.');
         }
 
@@ -974,13 +1048,36 @@ class CotizacionController extends BaseController
     /**
      * @return list<array<string, mixed>>
      */
-    private function catalogoServicios(): array
+    private function portafoliosConServicios(): array
     {
-        return (new ServicioModel())
-            ->select('id, nombre_item, descripcion, precio_interno')
+        $portafolios = (new PortafolioModel())
             ->where('activo', 1)
+            ->orderBy('orden', 'ASC')
+            ->orderBy('titulo', 'ASC')
+            ->findAll();
+        if ($portafolios === []) {
+            return [];
+        }
+
+        $ids = array_map(static fn (array $portafolio): int => (int) $portafolio['id'], $portafolios);
+        $servicios = (new ServicioModel())
+            ->where('activo', 1)
+            ->whereIn('portafolio_id', $ids)
+            ->orderBy('orden', 'ASC')
             ->orderBy('nombre_item', 'ASC')
             ->findAll();
+
+        $porPortafolio = [];
+        foreach ($servicios as $servicio) {
+            $porPortafolio[(int) $servicio['portafolio_id']][] = $servicio;
+        }
+
+        foreach ($portafolios as &$portafolio) {
+            $portafolio['servicios'] = $porPortafolio[(int) $portafolio['id']] ?? [];
+        }
+        unset($portafolio);
+
+        return $portafolios;
     }
 
     private function siguienteVersion(string $codigo): int
@@ -1026,12 +1123,7 @@ class CotizacionController extends BaseController
         if ($cotizacion['estado'] !== CotizacionModel::ESTADO_BORRADOR) {
             return false;
         }
-
-        // Si ya existen eventos de auditoría, la cotización debe conservarse.
-        $eventos = db_connect()->table('eventos_comerciales')
-            ->where('cotizacion_id', (int) $cotizacion['id'])
-            ->countAllResults();
-        if ($eventos > 0) {
+        if ((int) ($cotizacion['version'] ?? 1) > 1 || $cotizacion['cotizacion_origen_id'] !== null) {
             return false;
         }
 
@@ -1097,41 +1189,56 @@ class CotizacionController extends BaseController
         ]);
     }
 
-    private function aplicarFiltroEstado($query, string $estado, string $alias): void
+    private function aplicarFiltroEstado($query, string $estado, string $alias, string $aliasContrato): void
     {
         switch ($estado) {
-            case 'sin_revisar':
-                $query->where($alias . '.estado_revision', CotizacionModel::REVISION_SIN_REVISAR);
+            case 'solicitud':
+                $query->where($alias . '.codigo_cotizacion', null)
+                    ->whereIn($alias . '.estado_revision', [
+                        CotizacionModel::REVISION_SIN_REVISAR,
+                        CotizacionModel::REVISION_EN_REVISION,
+                    ]);
                 break;
-            case 'en_revision':
-                $query->where($alias . '.estado_revision', CotizacionModel::REVISION_EN_REVISION);
+            case 'revisada':
+                $query->where($alias . '.codigo_cotizacion', null)
+                    ->where($alias . '.estado_revision', CotizacionModel::REVISION_REVISADA);
                 break;
-            case 'revisadas':
-                $query->where($alias . '.estado_revision', CotizacionModel::REVISION_REVISADA);
+            case 'borrador':
+                $query->where($aliasContrato . '.id', null)
+                    ->where($alias . '.codigo_cotizacion IS NOT NULL', null, false)
+                    ->where($alias . '.estado', CotizacionModel::ESTADO_BORRADOR);
                 break;
-            case 'aceptadas':
-                $query->whereIn($alias . '.estado', [CotizacionModel::ESTADO_ACEPTADA, CotizacionModel::ESTADO_CONVERTIDA]);
-                break;
-            case 'rechazadas':
-                $query->where($alias . '.estado', CotizacionModel::ESTADO_RECHAZADA);
-                break;
-            case 'borradores':
-                $query->where($alias . '.estado', CotizacionModel::ESTADO_BORRADOR);
-                break;
-            case 'convertidas':
-                $query->where($alias . '.estado', CotizacionModel::ESTADO_CONVERTIDA);
-                break;
-            case 'vencidas':
-                $query->where($alias . '.estado', CotizacionModel::ESTADO_ENVIADA)
-                    ->where($alias . '.vence_en IS NOT NULL', null, false)
-                    ->where($alias . '.vence_en <', date('Y-m-d H:i:s'));
-                break;
-            case 'vigentes':
-                $query->where($alias . '.estado', CotizacionModel::ESTADO_ENVIADA)
+            case 'vigente':
+                $query->where($aliasContrato . '.id', null)
+                    ->where($alias . '.codigo_cotizacion IS NOT NULL', null, false)
+                    ->where($alias . '.estado', CotizacionModel::ESTADO_ENVIADA)
                     ->groupStart()
                         ->where($alias . '.vence_en', null)
                         ->orWhere($alias . '.vence_en >=', date('Y-m-d H:i:s'))
                     ->groupEnd();
+                break;
+            case 'vencida':
+                $query->where($aliasContrato . '.id', null)
+                    ->where($alias . '.codigo_cotizacion IS NOT NULL', null, false)
+                    ->where($alias . '.estado', CotizacionModel::ESTADO_ENVIADA)
+                    ->where($alias . '.vence_en IS NOT NULL', null, false)
+                    ->where($alias . '.vence_en <', date('Y-m-d H:i:s'));
+                break;
+            case 'aceptada':
+                $query->where($aliasContrato . '.id', null)
+                    ->where($alias . '.codigo_cotizacion IS NOT NULL', null, false)
+                    ->where($alias . '.estado', CotizacionModel::ESTADO_ACEPTADA);
+                break;
+            case 'rechazada':
+                $query->where($aliasContrato . '.id', null)
+                    ->where($alias . '.codigo_cotizacion IS NOT NULL', null, false)
+                    ->where($alias . '.estado', CotizacionModel::ESTADO_RECHAZADA);
+                break;
+            case 'contrato':
+                $query->groupStart()
+                    ->where($aliasContrato . '.id IS NOT NULL', null, false)
+                    ->orWhere($alias . '.estado', CotizacionModel::ESTADO_CONVERTIDA)
+                ->groupEnd();
                 break;
         }
     }

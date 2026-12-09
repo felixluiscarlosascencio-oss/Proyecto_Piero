@@ -21,8 +21,9 @@ $notificacionesPanel = panel_notificaciones(6);
 <body>
     <div class="admin-shell<?= in_array($rutaActual, ['admin', 'admin/dashboard', 'admin/reportes'], true) ? ' dashboard-shell' : '' ?>">
         <aside class="admin-sidebar">
-            <a class="admin-brand" href="<?= base_url('admin/dashboard') ?>">PIERO <span>PRODUCCIONES</span></a>
+            <a class="admin-brand" href="<?= \App\Libraries\AdminAccess::landingUrl() ?>">PIERO <span>PRODUCCIONES</span></a>
             <nav class="admin-nav" aria-label="Menú administrativo">
+                <?php if (\App\Libraries\AdminAccess::can('dashboard.ver')): ?>
                 <div class="admin-nav-group">
                     <h2 class="admin-nav-heading">General</h2>
                     <a href="<?= base_url('admin/dashboard') ?>" <?= $rutaActual === 'admin/dashboard' || $rutaActual === 'admin' ? 'aria-current="page"' : '' ?>>
@@ -30,33 +31,46 @@ $notificacionesPanel = panel_notificaciones(6);
                         Dashboard
                     </a>
                 </div>
+                <?php endif; ?>
+                <?php if (\App\Libraries\AdminAccess::canAny(['cotizaciones.solicitudes', 'cotizaciones.creadas', 'cotizaciones.vigentes', 'cotizaciones.historial'])): ?>
                 <div class="admin-nav-group">
                     <h2 class="admin-nav-heading">Comercial</h2>
                     <details class="admin-nav-details" <?= $enCotizaciones ? 'open' : '' ?>>
                         <summary class="<?= $enCotizaciones ? 'is-active' : '' ?>">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v5h5M10 13h6M10 17h6"/></svg>
                             <span>Cotizaciones</span>
-                            <?php if ($pendientesRevision > 0): ?>
+                            <?php if (\App\Libraries\AdminAccess::can('cotizaciones.solicitudes') && $pendientesRevision > 0): ?>
                                 <span class="nav-count" aria-label="<?= $pendientesRevision ?> solicitudes pendientes"><?= $pendientesRevision > 99 ? '99+' : $pendientesRevision ?></span>
                             <?php endif; ?>
                             <span class="nav-chevron" aria-hidden="true">⌄</span>
                         </summary>
                         <div class="admin-subnav">
+                            <?php if (\App\Libraries\AdminAccess::can('cotizaciones.solicitudes')): ?>
                             <a href="<?= base_url('admin/cotizaciones?vista=solicitudes') ?>" <?= $rutaActual === 'admin/cotizaciones' && service('request')->getGet('vista') === 'solicitudes' ? 'aria-current="page"' : '' ?>>
                                 Solicitudes recibidas
                                 <?php if ($pendientesRevision > 0): ?><span class="nav-count"><?= $pendientesRevision ?></span><?php endif; ?>
                             </a>
+                            <?php endif; ?>
+                            <?php if (\App\Libraries\AdminAccess::can('cotizaciones.creadas')): ?>
                             <a href="<?= base_url('admin/cotizaciones?vista=creadas') ?>" <?= $rutaActual === 'admin/cotizaciones' && service('request')->getGet('vista') === 'creadas' ? 'aria-current="page"' : '' ?>>Cotizaciones creadas</a>
+                            <?php endif; ?>
+                            <?php if (\App\Libraries\AdminAccess::can('cotizaciones.vigentes')): ?>
                             <a href="<?= base_url('admin/cotizaciones/vigentes') ?>" <?= $rutaActual === 'admin/cotizaciones/vigentes' ? 'aria-current="page"' : '' ?>>Cotizaciones vigentes</a>
+                            <?php endif; ?>
+                            <?php if (\App\Libraries\AdminAccess::can('cotizaciones.historial')): ?>
                             <a href="<?= base_url('admin/cotizaciones/historial') ?>" <?= $rutaActual === 'admin/cotizaciones/historial' ? 'aria-current="page"' : '' ?>>Historial de versiones</a>
+                            <?php endif; ?>
                         </div>
                     </details>
                 </div>
-                <?php if (\App\Libraries\AdminAccess::isAdmin() || \App\Libraries\AdminAccess::can('contratos.ver')): ?>
+                <?php endif; ?>
+                <?php if (\App\Libraries\AdminAccess::can('servicios.ver') || \App\Libraries\AdminAccess::can('contratos.ver') || \App\Libraries\AdminAccess::isAdmin()): ?>
                     <div class="admin-nav-group">
                         <h2 class="admin-nav-heading">Operación</h2>
-                        <?php if (\App\Libraries\AdminAccess::isAdmin()): ?>
+                        <?php if (\App\Libraries\AdminAccess::can('servicios.ver')): ?>
                             <a href="<?= base_url('admin/servicios') ?>" <?= str_starts_with($rutaActual, 'admin/servicios') || str_starts_with($rutaActual, 'admin/portafolios') ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1 13H5L4 7zM9 7a3 3 0 0 1 6 0"/></svg>Servicios</a>
+                        <?php endif; ?>
+                        <?php if (\App\Libraries\AdminAccess::isAdmin()): ?>
                             <a href="<?= base_url('admin/solicitudes') ?>" <?= str_starts_with($rutaActual, 'admin/solicitudes') ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v13H8l-4 3zM8 9h8M8 13h5"/></svg>Solicitudes del equipo</a>
                         <?php endif; ?>
                         <?php if (\App\Libraries\AdminAccess::can('contratos.ver')): ?>
@@ -64,11 +78,13 @@ $notificacionesPanel = panel_notificaciones(6);
                         <?php endif; ?>
                     </div>
                 <?php endif; ?>
-                <?php if (\App\Libraries\AdminAccess::isAdmin() || \App\Libraries\AdminAccess::can('usuarios.editar')): ?>
+                <?php if (\App\Libraries\AdminAccess::can('usuarios.ver') || \App\Libraries\AdminAccess::can('reportes.ver')): ?>
                     <div class="admin-nav-group">
                         <h2 class="admin-nav-heading">Administración</h2>
+                        <?php if (\App\Libraries\AdminAccess::can('usuarios.ver')): ?>
                         <a href="<?= base_url('admin/usuarios') ?>" <?= str_starts_with($rutaActual, 'admin/usuarios') ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h4M19 6v4"/></svg>Usuarios</a>
-                        <?php if (\App\Libraries\AdminAccess::isAdmin()): ?>
+                        <?php endif; ?>
+                        <?php if (\App\Libraries\AdminAccess::can('reportes.ver')): ?>
                             <a href="<?= base_url('admin/reportes') ?>" <?= $rutaActual === 'admin/reportes' ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reportes</a>
                         <?php endif; ?>
                     </div>
@@ -136,7 +152,7 @@ $notificacionesPanel = panel_notificaciones(6);
                     <details class="admin-menu">
                         <summary aria-label="Abrir menú de usuario">
                             <span class="admin-avatar"><?= esc(mb_strtoupper(mb_substr((string) $nombreAdmin, 0, 1))) ?></span>
-                            <span>Admin</span>
+                            <span><?= esc($nombreAdmin) ?></span>
                             <span class="admin-menu-chevron" aria-hidden="true">⌄</span>
                         </summary>
                         <div class="admin-menu-popover">
@@ -154,7 +170,7 @@ $notificacionesPanel = panel_notificaciones(6);
                                 Notificaciones
                                 <?php if ($notificacionesNoLeidas > 0): ?><span class="nav-count"><?= $notificacionesNoLeidas ?></span><?php endif; ?>
                             </a>
-                            <?php if (\App\Libraries\AdminAccess::isAdmin() || \App\Libraries\AdminAccess::can('usuarios.editar')): ?>
+                            <?php if (\App\Libraries\AdminAccess::can('usuarios.ver')): ?>
                                 <a href="<?= base_url('admin/usuarios') ?>">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h4M19 6v4"/></svg>
                                     Administrar usuarios

@@ -20,8 +20,11 @@ class DashboardController extends BaseController
 
     private function mostrar(bool $esReporte)
     {
-        if (! AdminAccess::can('cotizaciones.ver')) {
-            return $this->sinPermiso('No tienes permiso para ver el dashboard.');
+        $permiso = $esReporte ? 'reportes.ver' : 'dashboard.ver';
+        if (! AdminAccess::can($permiso)) {
+            return $this->sinPermiso($esReporte
+                ? 'No tienes permiso para ver reportes.'
+                : 'No tienes permiso para ver el dashboard.');
         }
 
         $db = db_connect();
@@ -91,18 +94,43 @@ class DashboardController extends BaseController
             $montoContratado += (float) $contrato['monto_total'] + ($ajustesPorContrato[(int) $contrato['id']] ?? 0.0);
         }
 
+        // Conteos del gráfico alineados con la etapa visible: un documento con
+        // contrato cuenta como Contrato y no se repite como Aceptada o Vigente.
+        $contarFormal = static function (string $estado) use ($db): int {
+            return (int) $db->table('solicitudes_cotizacion s')
+                ->join('contratos c', 'c.cotizacion_id = s.id', 'left')
+                ->where('s.codigo_cotizacion IS NOT NULL', null, false)
+                ->where('s.estado', $estado)
+                ->where('c.id', null)
+                ->countAllResults();
+        };
+
         $estados = [
             'solicitudes' => (int) $db->table('solicitudes_cotizacion')
-                ->where('codigo_cotizacion', null)->countAllResults(),
-            'borradores' => (int) $db->table('solicitudes_cotizacion')
-                ->where('codigo_cotizacion IS NOT NULL', null, false)
-                ->where('estado', CotizacionModel::ESTADO_BORRADOR)->countAllResults(),
-            'enviadas' => $cotizacionesVigentes,
-            'aceptadas' => (int) $db->table('solicitudes_cotizacion')
-                ->whereIn('estado', [CotizacionModel::ESTADO_ACEPTADA, CotizacionModel::ESTADO_CONVERTIDA])
+                ->where('codigo_cotizacion', null)
+                ->where('estado !=', CotizacionModel::ESTADO_REEMPLAZADA)
                 ->countAllResults(),
-            'rechazadas' => (int) $db->table('solicitudes_cotizacion')
-                ->where('estado', CotizacionModel::ESTADO_RECHAZADA)->countAllResults(),
+            'borradores' => $contarFormal(CotizacionModel::ESTADO_BORRADOR),
+            'enviadas' => (int) $db->table('solicitudes_cotizacion s')
+                ->join('contratos c', 'c.cotizacion_id = s.id', 'left')
+                ->where('s.codigo_cotizacion IS NOT NULL', null, false)
+                ->where('s.estado', CotizacionModel::ESTADO_ENVIADA)
+                ->where('c.id', null)
+                ->groupStart()
+                    ->where('s.vence_en', null)
+                    ->orWhere('s.vence_en >=', date('Y-m-d H:i:s'))
+                ->groupEnd()
+                ->countAllResults(),
+            'aceptadas' => $contarFormal(CotizacionModel::ESTADO_ACEPTADA),
+            'contratos' => (int) $db->table('solicitudes_cotizacion s')
+                ->join('contratos c', 'c.cotizacion_id = s.id', 'left')
+                ->where('s.estado !=', CotizacionModel::ESTADO_REEMPLAZADA)
+                ->groupStart()
+                    ->where('c.id IS NOT NULL', null, false)
+                    ->orWhere('s.estado', CotizacionModel::ESTADO_CONVERTIDA)
+                ->groupEnd()
+                ->countAllResults(),
+            'rechazadas' => $contarFormal(CotizacionModel::ESTADO_RECHAZADA),
         ];
 
         $grafico = $this->serieDiaria($inicio, $fin);
@@ -294,11 +322,11 @@ class DashboardController extends BaseController
      */
     private function tablaComercial(\CodeIgniter\Database\BaseConnection $db): array
     {
+        $etapasValidas = ['solicitud', 'revisada', 'borrador', 'vigente', 'vencida', 'aceptada', 'contrato', 'rechazada'];
+        $etapa = trim((string) ($this->request->getGet('tetapa') ?? ''));
         $filtros = [
             'q' => trim((string) ($this->request->getGet('tq') ?? '')),
-            'estado' => (string) ($this->request->getGet('testado') ?? ''),
-            'revision' => (string) ($this->request->getGet('trevision') ?? ''),
-            'tipo' => (string) ($this->request->getGet('ttipo') ?? ''),
+            'etapa' => in_array($etapa, $etapasValidas, true) ? $etapa : '',
             'desde' => (string) ($this->request->getGet('tdesde') ?? ''),
             'hasta' => (string) ($this->request->getGet('thasta') ?? ''),
             'orden' => (string) ($this->request->getGet('torden') ?? 'fecha'),
@@ -331,46 +359,61 @@ class DashboardController extends BaseController
                     ->orLike('s.codigo_cotizacion', $texto)
                 ->groupEnd();
             }
-            if ($filtros['revision'] !== '') {
-                $query->where('s.estado_revision', strtoupper($filtros['revision']));
-            }
-            if ($filtros['tipo'] === 'solicitud') {
-                $query->where('s.codigo_cotizacion', null);
-            } elseif ($filtros['tipo'] === 'cotizacion') {
-                $query->where('s.codigo_cotizacion IS NOT NULL', null, false)
-                    ->where('c.id', null);
-            } elseif ($filtros['tipo'] === 'contrato') {
-                $query->where('c.id IS NOT NULL', null, false);
-            }
-            if ($filtros['desde'] !== '') {
-                $query->where('s.created_at >=', $filtros['desde'] . ' 00:00:00');
-            }
-            if ($filtros['hasta'] !== '') {
-                $query->where('s.created_at <=', $filtros['hasta'] . ' 23:59:59');
-            }
-
-            switch ($filtros['estado']) {
-                case 'borrador':
-                    $query->where('s.estado', CotizacionModel::ESTADO_BORRADOR);
+            switch ($filtros['etapa']) {
+                case 'solicitud':
+                    $query->where('s.codigo_cotizacion', null)
+                        ->whereIn('s.estado_revision', [
+                            CotizacionModel::REVISION_SIN_REVISAR,
+                            CotizacionModel::REVISION_EN_REVISION,
+                        ]);
                     break;
-                case 'enviada':
-                    $query->where('s.estado', CotizacionModel::ESTADO_ENVIADA)
+                case 'revisada':
+                    $query->where('s.codigo_cotizacion', null)
+                        ->where('s.estado_revision', CotizacionModel::REVISION_REVISADA);
+                    break;
+                case 'borrador':
+                    $query->where('c.id', null)
+                        ->where('s.codigo_cotizacion IS NOT NULL', null, false)
+                        ->where('s.estado', CotizacionModel::ESTADO_BORRADOR);
+                    break;
+                case 'vigente':
+                    $query->where('c.id', null)
+                        ->where('s.codigo_cotizacion IS NOT NULL', null, false)
+                        ->where('s.estado', CotizacionModel::ESTADO_ENVIADA)
                         ->groupStart()
                             ->where('s.vence_en', null)
                             ->orWhere('s.vence_en >=', date('Y-m-d H:i:s'))
                         ->groupEnd();
                     break;
                 case 'vencida':
-                    $query->where('s.estado', CotizacionModel::ESTADO_ENVIADA)
+                    $query->where('c.id', null)
+                        ->where('s.codigo_cotizacion IS NOT NULL', null, false)
+                        ->where('s.estado', CotizacionModel::ESTADO_ENVIADA)
                         ->where('s.vence_en IS NOT NULL', null, false)
                         ->where('s.vence_en <', date('Y-m-d H:i:s'));
                     break;
                 case 'aceptada':
-                    $query->whereIn('s.estado', [CotizacionModel::ESTADO_ACEPTADA, CotizacionModel::ESTADO_CONVERTIDA]);
+                    $query->where('c.id', null)
+                        ->where('s.codigo_cotizacion IS NOT NULL', null, false)
+                        ->where('s.estado', CotizacionModel::ESTADO_ACEPTADA);
                     break;
                 case 'rechazada':
-                    $query->where('s.estado', CotizacionModel::ESTADO_RECHAZADA);
+                    $query->where('c.id', null)
+                        ->where('s.codigo_cotizacion IS NOT NULL', null, false)
+                        ->where('s.estado', CotizacionModel::ESTADO_RECHAZADA);
                     break;
+                case 'contrato':
+                    $query->groupStart()
+                        ->where('c.id IS NOT NULL', null, false)
+                        ->orWhere('s.estado', CotizacionModel::ESTADO_CONVERTIDA)
+                    ->groupEnd();
+                    break;
+            }
+            if ($filtros['desde'] !== '') {
+                $query->where('s.created_at >=', $filtros['desde'] . ' 00:00:00');
+            }
+            if ($filtros['hasta'] !== '') {
+                $query->where('s.created_at <=', $filtros['hasta'] . ' 23:59:59');
             }
 
             $columnas = [
@@ -392,6 +435,7 @@ class DashboardController extends BaseController
         $filas = $constructor()->limit($porPagina, ($pagina - 1) * $porPagina)->get()->getResultArray();
         foreach ($filas as &$fila) {
             $fila['estado_efectivo'] = CotizacionModel::estadoEfectivo($fila);
+            $fila['etapa'] = CotizacionModel::etapaVisible($fila, (int) ($fila['contrato_id'] ?? 0));
             $fila['es_formal'] = CotizacionModel::esCotizacionFormal($fila);
             $fila['codigo_visible'] = CotizacionModel::codigoVisible($fila);
         }
@@ -402,7 +446,17 @@ class DashboardController extends BaseController
 
     public function buscar()
     {
-        if (! AdminAccess::can('cotizaciones.ver')) {
+        $puedeCotizaciones = AdminAccess::canAny([
+            'cotizaciones.solicitudes',
+            'cotizaciones.creadas',
+            'cotizaciones.vigentes',
+            'cotizaciones.historial',
+        ]);
+        $puedeServicios = AdminAccess::can('servicios.ver');
+        $puedeContratos = AdminAccess::can('contratos.ver');
+        $puedeUsuarios = AdminAccess::can('usuarios.ver');
+
+        if (! $puedeCotizaciones && ! $puedeServicios && ! $puedeContratos && ! $puedeUsuarios) {
             return $this->sinPermiso('No tienes permiso para buscar registros.');
         }
 
@@ -413,25 +467,29 @@ class DashboardController extends BaseController
         $contratos = [];
         $usuarios = [];
         if ($termino !== '') {
-            $cotizaciones = db_connect()->table('solicitudes_cotizacion')
-                ->groupStart()
-                    ->like('nombre_colegio', $termino)
-                    ->orLike('persona_encargada', $termino)
-                    ->orLike('telefono_contacto', $termino)
-                    ->orLike('codigo_solicitud', $termino)
-                    ->orLike('codigo_cotizacion', $termino)
-                ->groupEnd()
-                ->orderBy('created_at', 'DESC')
-                ->limit(20)
-                ->get()
-                ->getResultArray();
-            $servicios = db_connect()->table('servicios')
-                ->like('nombre_item', $termino)
-                ->orderBy('nombre_item', 'ASC')
-                ->limit(10)
-                ->get()
-                ->getResultArray();
-            if (AdminAccess::can('contratos.ver')) {
+            if ($puedeCotizaciones) {
+                $cotizaciones = db_connect()->table('solicitudes_cotizacion')
+                    ->groupStart()
+                        ->like('nombre_colegio', $termino)
+                        ->orLike('persona_encargada', $termino)
+                        ->orLike('telefono_contacto', $termino)
+                        ->orLike('codigo_solicitud', $termino)
+                        ->orLike('codigo_cotizacion', $termino)
+                    ->groupEnd()
+                    ->orderBy('created_at', 'DESC')
+                    ->limit(20)
+                    ->get()
+                    ->getResultArray();
+            }
+            if ($puedeServicios) {
+                $servicios = db_connect()->table('servicios')
+                    ->like('nombre_item', $termino)
+                    ->orderBy('nombre_item', 'ASC')
+                    ->limit(10)
+                    ->get()
+                    ->getResultArray();
+            }
+            if ($puedeContratos) {
                 $contratos = db_connect()->table('contratos')
                     ->groupStart()
                         ->like('codigo', $termino)
@@ -444,7 +502,7 @@ class DashboardController extends BaseController
                     ->get()
                     ->getResultArray();
             }
-            if (AdminAccess::isAdmin()) {
+            if ($puedeUsuarios) {
                 $usuarios = db_connect()->table('usuarios')
                     ->groupStart()
                         ->like('usuario', $termino)

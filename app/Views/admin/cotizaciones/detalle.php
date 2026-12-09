@@ -3,7 +3,6 @@
 <?= $this->section('contenido') ?>
 <?php
 $codigo = \App\Models\CotizacionModel::codigoVisible($cotizacion);
-$estadoVisible = \App\Models\CotizacionModel::etiquetaEstado($estadoEfectivo);
 $revision = (string) ($cotizacion['estado_revision'] ?? \App\Models\CotizacionModel::REVISION_SIN_REVISAR);
 $revisionVisible = \App\Models\CotizacionModel::etiquetaRevision($revision);
 $servicios = $cotizacion['servicios'] ?? [];
@@ -18,8 +17,7 @@ $contratoId = $contrato['id'] ?? null;
         <p><?= esc($cotizacion['nombre_colegio']) ?> · <?= $esSolicitud ? 'Solicitud recibida' : 'Cotización formal' ?></p>
     </div>
     <div class="heading-badges">
-        <span class="status status-<?= esc($estadoEfectivo) ?>"><?= esc($estadoVisible) ?></span>
-        <span class="status status-revision-<?= esc(strtolower($revision)) ?>"><?= esc($revisionVisible) ?></span>
+        <?= view('admin/cotizaciones/_etapa_badge', ['etapa' => $cotizacion['etapa']]) ?>
         <?php if (! $esSolicitud): ?><span class="status status-version">Versión <?= (int) $cotizacion['version'] ?></span><?php endif; ?>
     </div>
 </div>
@@ -41,7 +39,8 @@ $contratoId = $contrato['id'] ?? null;
         <div><dt><?= $esSolicitud ? 'Código de solicitud' : 'Código de cotización' ?></dt><dd><?= esc($esSolicitud ? ($cotizacion['codigo_solicitud'] ?: 'Sin código') : $cotizacion['codigo_cotizacion']) ?></dd></div>
         <div><dt>Fecha de registro</dt><dd><?= esc($fechaSolicitud) ?></dd></div>
         <div><dt>Institución</dt><dd><?= esc($cotizacion['nombre_colegio']) ?></dd></div>
-        <div><dt>Promoción / sección</dt><dd><?= esc($cotizacion['nombre_seccion'] ?: 'No especificada') ?></dd></div>
+        <div><dt>Grado y sección</dt><dd><?= esc($cotizacion['nombre_seccion'] ?: 'No especificada') ?></dd></div>
+        <div><dt>Nombre de la promoción</dt><dd><?= esc($cotizacion['nombre_promocion'] ?? '' ?: 'No especificada') ?></dd></div>
         <div><dt>Cantidad de alumnos</dt><dd><?= esc($cotizacion['cantidad_estudiantes']) ?></dd></div>
         <div><dt>Persona encargada</dt><dd><?= esc($cotizacion['persona_encargada'] ?: 'Sin dato') ?></dd></div>
         <div><dt>Teléfono / WhatsApp</dt><dd><?= esc($cotizacion['telefono_contacto'] ?: 'Sin dato') ?></dd></div>
@@ -124,7 +123,7 @@ $contratoId = $contrato['id'] ?? null;
                 <h2>Acciones comerciales</h2>
                 <p>El historial y los documentos se conservan aunque cambie el estado.</p>
             </div>
-            <?php if ($contratoId !== null): ?>
+            <?php if ($contratoId !== null && \App\Libraries\AdminAccess::can('contratos.ver')): ?>
                 <a class="button secondary compact" href="<?= base_url('admin/contratos/' . $contratoId) ?>">Abrir contrato <?= esc($contrato['codigo'] ?? ('#' . $contratoId)) ?></a>
             <?php endif; ?>
         </div>
@@ -296,7 +295,7 @@ $contratoId = $contrato['id'] ?? null;
         <form action="<?= base_url('admin/cotizaciones/' . $cotizacion['id'] . '/eliminar') ?>" method="post">
             <?= csrf_field() ?>
             <h2 id="delete-title">Eliminar cotización</h2>
-            <p>Se eliminará <?= esc($codigo) ?>. Esta acción no se puede deshacer y solo está disponible para cotizaciones sin contrato, sin versiones posteriores y sin historial de auditoría.</p>
+            <p>Se eliminará <?= esc($codigo) ?>. Esta acción no se puede deshacer y solo está disponible para cotizaciones sin contrato y sin versiones posteriores.</p>
             <div class="dialog-actions">
                 <button class="button secondary" type="button" data-close-dialog>Cancelar</button>
                 <button class="icon-button danger" type="submit" title="Eliminar" aria-label="Eliminar definitivamente la cotización">

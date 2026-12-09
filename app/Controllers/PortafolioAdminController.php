@@ -61,7 +61,7 @@ class PortafolioAdminController extends BaseController
         }
 
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'servicios.ver',
             'portafolio_creado',
             'Portafolio agregado al catálogo',
             $this->postString('titulo'),
@@ -148,7 +148,7 @@ class PortafolioAdminController extends BaseController
         }
 
         Notificaciones::paraPermiso(
-            'cotizaciones.ver',
+            'servicios.ver',
             'portafolio_actualizado',
             'Portafolio actualizado en el catálogo',
             $this->postString('titulo'),
