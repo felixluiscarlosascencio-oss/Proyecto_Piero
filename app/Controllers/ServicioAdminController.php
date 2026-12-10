@@ -62,8 +62,9 @@ class ServicioAdminController extends BaseController
         }
 
         return view('admin/servicios/form', [
-            'servicio'    => null,
-            'portafolios' => $this->portafolios(),
+            'servicio'         => null,
+            'portafolios'      => $this->portafolios(),
+            'portafolioFijado' => $this->portafolioSolicitado(),
         ]);
     }
 
@@ -125,8 +126,9 @@ class ServicioAdminController extends BaseController
         }
 
         return view('admin/servicios/form', [
-            'servicio'    => $servicio,
-            'portafolios' => $this->portafolios(),
+            'servicio'         => $servicio,
+            'portafolios'      => $this->portafolios(),
+            'portafolioFijado' => null,
         ]);
     }
 
@@ -154,12 +156,11 @@ class ServicioAdminController extends BaseController
             return redirect()->back()->withInput()->with('error', 'No se pudo cargar la imagen. Verifica que sea JPG, PNG o WebP de hasta 5 MB.');
         }
 
-        if ($imagenSubida === null) {
-            $imagen = $this->request->getPost('eliminar_imagen')
-                ? null
-                : ($imagenAnterior !== '' ? $imagenAnterior : null);
-        } else {
+        $quitarImagen = $this->request->getPost('eliminar_imagen') === '1';
+        if ($imagenSubida !== null) {
             $imagen = $imagenSubida;
+        } else {
+            $imagen = $quitarImagen ? null : ($imagenAnterior !== '' ? $imagenAnterior : null);
         }
 
         $cambioImagen = ($imagen ?? '') !== $imagenAnterior;
@@ -250,17 +251,35 @@ class ServicioAdminController extends BaseController
             ->findAll();
     }
 
+    /**
+     * Portafolio preseleccionado cuando se entra desde el botón + de una tarjeta.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function portafolioSolicitado(): ?array
+    {
+        $solicitado = $this->request->getGet('portafolio');
+        if (! is_string($solicitado) && ! is_int($solicitado)) {
+            return null;
+        }
+
+        $id = filter_var($solicitado, FILTER_VALIDATE_INT);
+        if ($id === false || $id < 1) {
+            return null;
+        }
+
+        return (new PortafolioModel())->find($id);
+    }
+
     private function validarFormulario(): bool
     {
         return $this->validate([
             'nombre_item'        => 'required|string|min_length[2]|max_length[100]',
-            'descripcion'        => 'permit_empty|string|max_length[16000]',
             'detalle_largo'      => 'permit_empty|string|max_length[16000]',
             'etiqueta_destacada' => 'permit_empty|string|max_length[100]',
             'medida'             => 'permit_empty|string|max_length[100]',
-            'formato'            => 'permit_empty|string|max_length[100]',
+            'formato'            => 'permit_empty|in_list[horizontal,vertical]',
             'precio_interno'     => 'required|numeric|greater_than_equal_to[0]|less_than_equal_to[99999999.99]',
-            'nivel'              => 'permit_empty|in_list[Inicial,Primaria,Secundaria,General]',
             'portafolio_id'      => 'required|integer|greater_than[0]',
             'orden'              => 'permit_empty|integer',
         ]);
@@ -300,18 +319,14 @@ class ServicioAdminController extends BaseController
             ? null
             : (int) filter_var($portafolioId, FILTER_VALIDATE_INT);
 
-        $nivel = $texto('nivel');
-
         return [
             'nombre_item'        => trim((string) $this->request->getPost('nombre_item')),
-            'descripcion'        => $texto('descripcion'),
             'detalle_largo'      => $texto('detalle_largo'),
             'etiqueta_destacada' => $texto('etiqueta_destacada'),
             'medida'             => $texto('medida'),
             'formato'            => $texto('formato'),
             'precio_interno'     => number_format((float) $this->request->getPost('precio_interno'), 2, '.', ''),
             'portafolio_id'      => $portafolioId,
-            'nivel'              => $nivel,
             'imagen'             => $imagen,
             'activo'             => $this->request->getPost('activo') ? 1 : 0,
             'orden'              => (int) ($this->request->getPost('orden') ?? 0),

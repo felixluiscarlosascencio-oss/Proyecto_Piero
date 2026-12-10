@@ -42,6 +42,14 @@ class Home extends BaseController
             $serviciosVisibles[] = $servicio;
         }
 
+        $catalogosPorCategoria = [];
+        foreach ($portafolios as $portafolio) {
+            $categoriaPortafolio = (string) ($portafolio['categoria'] ?? '');
+            if ($categoriaPortafolio !== '' && ! isset($catalogosPorCategoria[$categoriaPortafolio])) {
+                $catalogosPorCategoria[$categoriaPortafolio] = base_url('catalogo/' . (int) $portafolio['id']);
+            }
+        }
+
         foreach ($portafolios as &$portafolio) {
             $portafolio['servicios'] = $porPortafolio[(int) $portafolio['id']] ?? [];
             $portafolio['te_ofrecemos_lista'] = lista_desde_texto($portafolio['te_ofrecemos'] ?? null);
@@ -51,9 +59,10 @@ class Home extends BaseController
         unset($portafolio);
 
         return view('public/home', [
-            'portafolios'           => $portafolios,
-            'servicios'             => $serviciosVisibles,
-            'recaptchaSiteKey'      => $recaptchaConfigured ? $recaptchaSiteKey : '',
+            'portafolios'            => $portafolios,
+            'servicios'              => $serviciosVisibles,
+            'catalogosPorCategoria'  => $catalogosPorCategoria,
+            'recaptchaSiteKey'       => $recaptchaConfigured ? $recaptchaSiteKey : '',
             'recaptchaMisconfigured' => ! $recaptchaConfigured,
         ]);
     }

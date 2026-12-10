@@ -28,7 +28,6 @@ class SolicitudCotizacionController extends BaseController
             'persona_encargada'    => $this->postString('persona_encargada'),
             'telefono_contacto'    => $this->postString('telefono_contacto'),
             'distrito'             => $this->postString('distrito'),
-            'provincia'            => $this->postString('provincia'),
             'nivel'                => $this->postString('nivel'),
             'tipo_servicio'        => $this->postString('tipo_servicio'),
             'observaciones'        => $this->postString('observaciones'),
@@ -46,7 +45,6 @@ class SolicitudCotizacionController extends BaseController
             'persona_encargada'    => 'required|string|max_length[150]',
             'telefono_contacto'    => 'required|string|exact_length[9]',
             'distrito'             => 'required|string|max_length[100]',
-            'provincia'            => 'required|string|max_length[100]',
             'nivel'                => 'required|in_list[Inicial,Primaria,Secundaria]',
             'tipo_servicio'        => 'required|in_list[Anuario,Cuadros]',
             'observaciones'        => 'permit_empty|string|max_length[1000]',
@@ -60,7 +58,7 @@ class SolicitudCotizacionController extends BaseController
             return $this->jsonError(422, 'Ingresa un teléfono o WhatsApp válido.');
         }
 
-        foreach (['nombre_colegio', 'persona_encargada', 'distrito', 'provincia', 'observaciones'] as $campo) {
+        foreach (['nombre_colegio', 'persona_encargada', 'distrito', 'observaciones'] as $campo) {
             if ($this->contienePalabraProhibida($datos[$campo])) {
                 return $this->jsonError(422, 'La solicitud contiene lenguaje no permitido.');
             }
@@ -94,7 +92,7 @@ class SolicitudCotizacionController extends BaseController
                 'persona_encargada'    => $datos['persona_encargada'],
                 'telefono_contacto'    => $datos['telefono_contacto'],
                 'distrito'             => $datos['distrito'],
-                'provincia'            => $datos['provincia'],
+                'provincia'            => null,
                 'nivel'                => $datos['nivel'],
                 'tipo_servicio'        => $datos['tipo_servicio'],
                 'observaciones'        => $datos['observaciones'] !== '' ? $datos['observaciones'] : null,
@@ -143,7 +141,6 @@ class SolicitudCotizacionController extends BaseController
             'Solicitud ' . $codigoSolicitud,
             'Institución: ' . $datos['nombre_colegio'],
             'Distrito: ' . $datos['distrito'],
-            'Provincia: ' . $datos['provincia'],
             'Nivel: ' . $datos['nivel'],
             'Servicio solicitado: ' . $datos['tipo_servicio'],
             'Alumnos: ' . $cantidad,

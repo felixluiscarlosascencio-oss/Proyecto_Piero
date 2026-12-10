@@ -11,9 +11,14 @@ $valor = static function (string $campo, mixed $predeterminado = '') use ($servi
 
     return (string) ($servicio[$campo] ?? $predeterminado);
 };
+$portafolioFijado = $portafolioFijado ?? null;
+$portafolioFijadoId = is_array($portafolioFijado) ? (int) ($portafolioFijado['id'] ?? 0) : 0;
+$portafolioFijadoTitulo = $portafolioFijadoId > 0 ? (string) ($portafolioFijado['titulo'] ?? '') : '';
 $portafolioSeleccionado = old('portafolio_id');
-if ($portafolioSeleccionado === null) {
-    $portafolioSeleccionado = $servicio['portafolio_id'] ?? service('request')->getGet('portafolio');
+if ($portafolioFijadoId > 0) {
+    $portafolioSeleccionado = (string) $portafolioFijadoId;
+} elseif ($portafolioSeleccionado === null) {
+    $portafolioSeleccionado = $servicio['portafolio_id'] ?? null;
 }
 $portafolioSeleccionado = (string) ($portafolioSeleccionado ?? '');
 $activo = old('activo');
@@ -21,11 +26,40 @@ if ($activo === null) {
     $activo = $servicio === null ? '1' : (string) ($servicio['activo'] ?? '0');
 }
 $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
+$imagenActualNombre = '';
+$imagenActualPeso = '';
+if ($imagenActual !== '') {
+    $rutaImagen = ltrim(str_replace('\\', '/', $imagenActual), '/');
+    $imagenActualNombre = basename($rutaImagen);
+    if (! preg_match('#^https?://#i', $imagenActual)) {
+        if (str_starts_with($rutaImagen, 'public/')) {
+            $rutaImagen = substr($rutaImagen, 7);
+        }
+        $archivoImagen = FCPATH . str_replace('/', DIRECTORY_SEPARATOR, $rutaImagen);
+        if (is_file($archivoImagen)) {
+            $bytesImagen = (int) filesize($archivoImagen);
+            $imagenActualPeso = $bytesImagen >= 1048576
+                ? number_format($bytesImagen / 1048576, 1, '.', '') . ' MB'
+                : max(1, (int) round($bytesImagen / 1024)) . ' KB';
+        }
+    }
+    if ($imagenActualNombre === '') {
+        $imagenActualNombre = 'Imagen actual';
+    }
+}
+$orientacionActual = strtolower(trim($valor('formato')));
+if (! in_array($orientacionActual, ['horizontal', 'vertical'], true)) {
+    $orientacionActual = '';
+}
 ?>
 <div class="page-heading">
     <div>
         <h1><?= $servicio === null ? 'Nuevo servicio' : 'Editar servicio' ?></h1>
-        <p>Asigna el modelo a un portafolio del catálogo.</p>
+        <?php if ($portafolioFijadoId > 0): ?>
+            <p class="service-form-context">Agregando modelo en: <strong><?= esc($portafolioFijadoTitulo) ?></strong></p>
+        <?php else: ?>
+            <p>Asigna el modelo a un portafolio del catálogo.</p>
+        <?php endif; ?>
     </div>
     <a class="button secondary" href="<?= base_url('admin/servicios') ?>">Volver</a>
 </div>
@@ -36,42 +70,41 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
     <form class="service-form" action="<?= $servicio === null ? base_url('admin/servicios') : base_url('admin/servicios/' . $servicio['id']) ?>" method="post" enctype="multipart/form-data">
         <?= csrf_field() ?>
         <div class="form-grid">
-            <label class="form-field full">Nombre del servicio / modelo
-                <input name="nombre_item" maxlength="100" value="<?= esc($valor('nombre_item')) ?>" required>
-            </label>
-            <label class="form-field full">Descripción breve
-                <textarea name="descripcion" maxlength="16000" rows="3"><?= esc($valor('descripcion')) ?></textarea>
-            </label>
-            <label class="form-field full">Detalle largo
-                <textarea class="service-long-detail" name="detalle_largo" maxlength="16000"><?= esc($valor('detalle_largo')) ?></textarea>
-            </label>
-            <label class="form-field">Portafolio
-                <select id="portafolio_id" name="portafolio_id" required>
-                    <option value="" disabled <?= $portafolioSeleccionado === '' ? 'selected' : '' ?>>Selecciona un portafolio</option>
-                    <?php foreach ($portafolios as $portafolio): ?>
-                        <option value="<?= (int) $portafolio['id'] ?>" <?= $portafolioSeleccionado === (string) $portafolio['id'] ? 'selected' : '' ?> data-portafolio="<?= esc($portafolio['titulo'], 'attr') ?>">
-                            <?= esc($portafolio['titulo']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <p class="admin-context-help" id="portafolio-destino"><strong>Se mostrará en:</strong> <span><?= $portafolioSeleccionado === '' ? 'Selecciona un portafolio' : 'Portafolio seleccionado' ?></span></p>
-            <label class="form-field">Nivel / categoría
-                <select name="nivel">
-                    <option value="">Sin nivel</option>
-                    <?php foreach (['Inicial', 'Primaria', 'Secundaria', 'General'] as $nivel): ?>
-                        <option value="<?= esc($nivel) ?>" <?= $valor('nivel') === $nivel ? 'selected' : '' ?>><?= esc($nivel) ?></option>
-                    <?php endforeach; ?>
-                </select>
+            <div class="service-form-top<?= $portafolioFijadoId > 0 ? ' is-fixed' : '' ?>">
+                <?php if ($portafolioFijadoId > 0): ?>
+                    <input type="hidden" name="portafolio_id" value="<?= $portafolioFijadoId ?>">
+                <?php else: ?>
+                    <label class="form-field">Portafolio
+                        <select id="portafolio_id" name="portafolio_id" required>
+                            <option value="" disabled <?= $portafolioSeleccionado === '' ? 'selected' : '' ?>>Selecciona un portafolio</option>
+                            <?php foreach ($portafolios as $portafolio): ?>
+                                <option value="<?= (int) $portafolio['id'] ?>" <?= $portafolioSeleccionado === (string) $portafolio['id'] ? 'selected' : '' ?>>
+                                    <?= esc($portafolio['titulo']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                <?php endif; ?>
+                <label class="form-field">Nombre del servicio / modelo
+                    <input name="nombre_item" maxlength="100" value="<?= esc($valor('nombre_item')) ?>" required>
+                </label>
+                <label class="form-field">Etiqueta destacada <span>(opcional)</span>
+                    <input name="etiqueta_destacada" maxlength="100" value="<?= esc($valor('etiqueta_destacada')) ?>">
+                </label>
+            </div>
+
+            <label class="form-field full">Detalles <span>(opcional)</span>
+                <textarea class="service-details" name="detalle_largo" maxlength="16000" rows="4" placeholder="Características, medidas o cantidad de fotos que verá el cliente."><?= esc($valor('detalle_largo')) ?></textarea>
             </label>
             <label class="form-field">Medida <span>(opcional)</span>
                 <input name="medida" maxlength="100" value="<?= esc($valor('medida')) ?>" placeholder="Ej. 40 x 40 cm">
             </label>
-            <label class="form-field">Formato <span>(opcional)</span>
-                <input name="formato" maxlength="100" value="<?= esc($valor('formato')) ?>" placeholder="Ej. Horizontal">
-            </label>
-            <label class="form-field">Etiqueta destacada <span>(opcional)</span>
-                <input name="etiqueta_destacada" maxlength="100" value="<?= esc($valor('etiqueta_destacada')) ?>">
+            <label class="form-field">Orientación de imagen
+                <select name="formato">
+                    <option value="" <?= $orientacionActual === '' ? 'selected' : '' ?>>Automática</option>
+                    <option value="horizontal" <?= $orientacionActual === 'horizontal' ? 'selected' : '' ?>>Horizontal</option>
+                    <option value="vertical" <?= $orientacionActual === 'vertical' ? 'selected' : '' ?>>Vertical</option>
+                </select>
             </label>
             <label class="form-field">Precio interno (solo administración)
                 <input name="precio_interno" type="number" min="0" max="99999999.99" step="1" onfocus="this.select()" value="<?= esc($valor('precio_interno', '0.00')) ?>" required>
@@ -84,24 +117,52 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
                 <span>Visible en la web pública</span>
             </label>
             <div class="form-field full">
-                <span>Imagen principal (JPG, PNG o WebP; máximo 5 MB)</span>
-                <div class="service-image-picker">
-                    <input class="visually-hidden" id="imagen" name="imagen" type="file" accept="image/jpeg,image/png,image/webp">
-                    <label class="button secondary" for="imagen">Elegir imagen</label>
-                    <span id="imagen-resumen"><?= $imagenActual !== '' ? 'Imagen actual cargada' : 'Sin imagen seleccionada' ?></span>
+                <span class="service-image-title">Imagen principal <small>(JPG, PNG o WebP; máximo 5 MB)</small></span>
+                <input class="visually-hidden" id="imagen" name="imagen" type="file" accept="image/jpeg,image/png,image/webp">
+                <input type="hidden" name="eliminar_imagen" id="eliminar-imagen" value="0">
+
+                <div class="service-image-empty" id="service-image-empty" <?= $imagenActual !== '' ? 'hidden' : '' ?>>
+                    <span class="service-image-empty__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 2-2 5 5"/></svg>
+                    </span>
+                    <div class="service-image-empty__info">
+                        <strong>Sin imagen seleccionada</strong>
+                        <span>JPG, PNG o WebP · máximo 5 MB</span>
+                    </div>
+                    <label class="service-image-action service-image-btn" for="imagen">Elegir imagen</label>
                 </div>
+
+                <div
+                    class="service-image-card"
+                    id="service-image-card"
+                    <?= $imagenActual === '' ? 'hidden' : '' ?>
+                    data-existing-src="<?= esc($imagenActual !== '' ? imagen_url($imagenActual) : '', 'attr') ?>"
+                    data-existing-name="<?= esc($imagenActualNombre, 'attr') ?>"
+                    data-existing-meta="<?= esc($imagenActualPeso !== '' ? 'Imagen actual · ' . $imagenActualPeso : 'Imagen actual', 'attr') ?>"
+                >
+                    <img class="service-image-card__thumb" id="service-image-thumb" src="<?= esc($imagenActual !== '' ? imagen_url($imagenActual) : '', 'attr') ?>" alt="Imagen del modelo">
+                    <div class="service-image-card__info">
+                        <strong id="service-image-name"><?= esc($imagenActualNombre) ?></strong>
+                        <span id="service-image-meta"><?= esc($imagenActualPeso !== '' ? 'Imagen actual · ' . $imagenActualPeso : 'Imagen actual') ?></span>
+                    </div>
+                    <div class="service-image-card__actions">
+                        <label class="service-image-action service-image-action--change" for="imagen">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>
+                            Cambiar
+                        </label>
+                        <button class="service-image-action service-image-action--remove" type="button" id="service-image-remove">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+                            Quitar
+                        </button>
+                    </div>
+                </div>
+
+                <p class="service-image-note" id="service-image-note" hidden>
+                    La imagen actual se eliminará del registro y del servidor al guardar.
+                    <button type="button" id="service-image-undo">Deshacer</button>
+                </p>
             </div>
         </div>
-
-        <?php if ($imagenActual !== ''): ?>
-            <div class="service-current-image">
-                <img src="<?= esc(imagen_url($imagenActual)) ?>" alt="Imagen actual de <?= esc($servicio['nombre_item']) ?>">
-                <label class="checkbox-field">
-                    <input type="checkbox" name="eliminar_imagen" value="1">
-                    <span>Quitar imagen actual</span>
-                </label>
-            </div>
-        <?php endif; ?>
 
         <div class="action-row form-actions">
             <a class="button secondary" href="<?= base_url('admin/servicios') ?>">Cancelar</a>
@@ -110,21 +171,128 @@ $imagenActual = $servicio === null ? '' : imagen_servicio($servicio);
     </form>
 </section>
 <script>
-    document.getElementById('imagen')?.addEventListener('change', (event) => {
-        const file = event.currentTarget.files[0];
-        document.getElementById('imagen-resumen').textContent = file ? file.name : 'Sin imagen seleccionada';
+(() => {
+    const input = document.getElementById('imagen');
+    const tarjeta = document.getElementById('service-image-card');
+    const vacio = document.getElementById('service-image-empty');
+    const mini = document.getElementById('service-image-thumb');
+    const nombre = document.getElementById('service-image-name');
+    const meta = document.getElementById('service-image-meta');
+    const quitar = document.getElementById('service-image-remove');
+    const eliminar = document.getElementById('eliminar-imagen');
+    const nota = document.getElementById('service-image-note');
+    const deshacer = document.getElementById('service-image-undo');
+    const existente = {
+        src: tarjeta?.dataset.existingSrc || '',
+        nombre: tarjeta?.dataset.existingName || '',
+        meta: tarjeta?.dataset.existingMeta || '',
+    };
+    const tieneExistente = existente.src !== '';
+    let objetoUrl = null;
+
+    const liberarObjeto = () => {
+        if (objetoUrl !== null) {
+            URL.revokeObjectURL(objetoUrl);
+            objetoUrl = null;
+        }
+    };
+
+    const formatearPeso = (bytes) => {
+        if (bytes >= 1048576) {
+            return (bytes / 1048576).toFixed(1) + ' MB';
+        }
+
+        return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    };
+
+    const mostrarVacio = () => {
+        liberarObjeto();
+        if (tarjeta) tarjeta.hidden = true;
+        if (vacio) vacio.hidden = false;
+        if (mini) mini.removeAttribute('src');
+        if (eliminar) eliminar.value = '0';
+        if (nota) nota.hidden = true;
+    };
+
+    const mostrarExistente = () => {
+        if (!tieneExistente) {
+            mostrarVacio();
+            return;
+        }
+
+        liberarObjeto();
+        if (mini) mini.src = existente.src;
+        if (nombre) nombre.textContent = existente.nombre || 'Imagen actual';
+        if (meta) meta.textContent = existente.meta || 'Imagen actual';
+        if (tarjeta) tarjeta.hidden = false;
+        if (vacio) vacio.hidden = true;
+        if (eliminar) eliminar.value = '0';
+        if (nota) nota.hidden = true;
+    };
+
+    const mostrarArchivo = (archivo) => {
+        liberarObjeto();
+        objetoUrl = URL.createObjectURL(archivo);
+        if (mini) mini.src = objetoUrl;
+        if (nombre) nombre.textContent = archivo.name;
+        if (meta) meta.textContent = 'Imagen lista · ' + formatearPeso(archivo.size);
+        if (tarjeta) tarjeta.hidden = false;
+        if (vacio) vacio.hidden = true;
+        if (eliminar) eliminar.value = '0';
+        if (nota) nota.hidden = true;
+    };
+
+    input?.addEventListener('change', () => {
+        const archivo = input.files?.[0] || null;
+        if (archivo) {
+            mostrarArchivo(archivo);
+        } else {
+            mostrarExistente();
+        }
     });
 
-    const portafolioSelect = document.getElementById('portafolio_id');
-    const destino = document.querySelector('#portafolio-destino span');
-    const actualizarDestino = () => {
-        const opcion = portafolioSelect?.options[portafolioSelect.selectedIndex];
-        if (!opcion || !destino) return;
-        destino.textContent = opcion.value === ''
-            ? 'Selecciona un portafolio'
-            : 'Portafolio ' + (opcion.dataset.portafolio || opcion.textContent.trim());
-    };
-    portafolioSelect?.addEventListener('change', actualizarDestino);
-    actualizarDestino();
+    quitar?.addEventListener('click', async () => {
+        const archivoNuevo = Boolean(input?.files && input.files.length > 0);
+
+        if (archivoNuevo) {
+            if (input) input.value = '';
+            mostrarExistente();
+            return;
+        }
+
+        if (!tieneExistente || eliminar?.value === '1') {
+            return;
+        }
+
+        const mensaje = '¿Seguro que deseas eliminar la imagen actual? Se quitará del registro y del servidor al guardar.';
+        let confirmado = false;
+
+        if (window.Swal && typeof window.Swal.fire === 'function') {
+            const respuesta = await window.Swal.fire({
+                title: '¿Eliminar imagen?',
+                text: 'Se quitará del registro y del servidor al guardar.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#9E001F',
+            });
+            confirmado = respuesta.isConfirmed === true;
+        } else {
+            confirmado = window.confirm(mensaje);
+        }
+
+        if (!confirmado) {
+            return;
+        }
+
+        if (eliminar) eliminar.value = '1';
+        if (tarjeta) tarjeta.hidden = true;
+        if (vacio) vacio.hidden = false;
+        if (nota) nota.hidden = false;
+    });
+
+    deshacer?.addEventListener('click', mostrarExistente);
+})();
 </script>
 <?= $this->endSection() ?>
