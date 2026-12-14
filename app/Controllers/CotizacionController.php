@@ -839,6 +839,10 @@ class CotizacionController extends BaseController
             return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
                 ->with('error', 'No se puede responder una versión histórica.');
         }
+        if ($aceptar && $estadoEfectivo === CotizacionModel::ESTADO_VENCIDA) {
+            return redirect()->to(base_url('admin/cotizaciones/' . $id . '/ver'))
+                ->with('error', 'La cotización está vencida y no puede registrarse como aceptada. Genera una nueva versión vigente.');
+        }
 
         $motivo = $this->postString('motivo_decision');
         if (! $aceptar && (mb_strlen($motivo) < 5 || mb_strlen($motivo) > 1000)) {

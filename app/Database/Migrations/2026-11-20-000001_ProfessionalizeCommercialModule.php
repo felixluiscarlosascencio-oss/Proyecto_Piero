@@ -78,7 +78,7 @@ class ProfessionalizeCommercialModule extends Migration
         $this->backfillQuotes();
         $this->backfillContracts();
         $this->backfillAddenda();
-        $this->seedSequences();
+        // Las secuencias iniciales se cargan con SequenceSeeder (migraciones = estructura).
 
         $this->ensureIndex('solicitudes_cotizacion', 'solicitudes_codigo_solicitud_unique', ['codigo_solicitud'], true);
         $this->ensureIndex('solicitudes_cotizacion', 'solicitudes_codigo_cotizacion_version_unique', ['codigo_cotizacion', 'version'], true);

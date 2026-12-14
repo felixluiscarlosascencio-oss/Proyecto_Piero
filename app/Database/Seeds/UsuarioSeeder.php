@@ -10,9 +10,9 @@ class UsuarioSeeder extends Seeder
     public function run()
     {
         $password = (string) env('SEED_ADMIN_PASSWORD', '');
-        if (strlen($password) < 10) {
+        if (strlen($password) < 6) {
             throw new RuntimeException(
-                'Define SEED_ADMIN_PASSWORD (mínimo 10 caracteres) antes de ejecutar este seeder.'
+                'Define SEED_ADMIN_PASSWORD (mínimo 6 caracteres) antes de ejecutar este seeder.'
             );
         }
 

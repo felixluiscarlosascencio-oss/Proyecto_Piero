@@ -3,6 +3,7 @@
 namespace App\Database\Migrations;
 
 use CodeIgniter\Database\Migration;
+use CodeIgniter\Database\RawSql;
 
 class CreateUsuariosTable extends Migration
 {
@@ -43,8 +44,9 @@ class CreateUsuariosTable extends Migration
                 'null' => true,
             ],
             'creado_en' => [
-                'type' => 'DATETIME',
-                'null' => true,
+                'type'    => 'DATETIME',
+                'null'    => true,
+                'default' => new RawSql('CURRENT_TIMESTAMP'),
             ],
         ]);
 

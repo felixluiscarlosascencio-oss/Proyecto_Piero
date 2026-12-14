@@ -1,5 +1,5 @@
 <?= $this->extend('layouts/admin') ?>
-<?= $this->section('titulo') ?>Crear usuarios<?= $this->endSection() ?>
+<?= $this->section('titulo') ?>Equipo de trabajo<?= $this->endSection() ?>
 <?= $this->section('contenido') ?>
 <?php
 $renderCargoSelect = static function (string $name, string $id, string $seleccionado, array $cargos): string {
@@ -38,66 +38,40 @@ $renderPermisos = static function (array $permissionGroups, array $seleccionados
 
     return $html;
 };
+
+$error = session()->getFlashdata('error');
+$mensaje = session()->getFlashdata('mensaje');
+$claveTemporal = session()->getFlashdata('clave_temporal');
+
+$permisosAnteriores = old('permisos');
+if (! is_array($permisosAnteriores)) {
+    $permisosAnteriores = [];
+}
+$permisosAnteriores = \App\Libraries\AdminAccess::normalizePermissions($permisosAnteriores);
+$cargoAnterior = (string) old('cargo');
+$cargoOtroAnterior = (string) old('cargo_otro');
+if ($cargoAnterior === '' && $cargoOtroAnterior !== '') {
+    $cargoAnterior = 'Otro';
+}
+$abrirModal = $error !== null || old('nombre') !== null || old('usuario') !== null;
 ?>
-<div class="page-heading">
+<div class="page-heading users-heading">
     <div>
         <h1>Equipo de trabajo</h1>
         <p>Administra las cuentas internas y las secciones que puede ver cada persona.</p>
     </div>
+    <?php if (! empty($esAdmin)): ?>
+        <button class="button primary" type="button" data-open-user-modal>Crear usuario</button>
+    <?php endif; ?>
 </div>
 
-<?php if ($mensaje = session()->getFlashdata('mensaje')): ?><div class="alert success"><?= esc($mensaje) ?></div><?php endif; ?>
-<?php if ($error = session()->getFlashdata('error')): ?><div class="alert error"><?= esc($error) ?></div><?php endif; ?>
-<?php $claveTemporal = session()->getFlashdata('clave_temporal'); ?>
+<?php if ($mensaje): ?><div class="alert success"><?= esc($mensaje) ?></div><?php endif; ?>
+<?php if ($error && ! $abrirModal): ?><div class="alert error"><?= esc($error) ?></div><?php endif; ?>
 <?php if (is_array($claveTemporal)): ?>
     <div class="alert success">
         Clave temporal para <strong><?= esc($claveTemporal['usuario']) ?></strong>:
         <code><?= esc($claveTemporal['clave']) ?></code>. Cópiala ahora; no se volverá a mostrar.
     </div>
-<?php endif; ?>
-
-<?php if (! empty($esAdmin)): ?>
-<section class="panel quote-form">
-    <h2>Crear cuenta del equipo</h2>
-    <?php
-    $permisosAnteriores = old('permisos');
-    if (! is_array($permisosAnteriores)) {
-        $permisosAnteriores = [];
-    }
-    $permisosAnteriores = \App\Libraries\AdminAccess::normalizePermissions($permisosAnteriores);
-    $cargoAnterior = (string) old('cargo');
-    $cargoOtroAnterior = (string) old('cargo_otro');
-    if ($cargoAnterior === '' && $cargoOtroAnterior !== '') {
-        $cargoAnterior = 'Otro';
-    }
-    ?>
-    <form action="<?= base_url('admin/usuarios') ?>" method="post">
-        <?= csrf_field() ?>
-        <div class="form-grid">
-            <label class="form-field">Nombre
-                <input name="nombre" maxlength="100" value="<?= esc(old('nombre')) ?>" required>
-            </label>
-            <label class="form-field">Usuario
-                <input name="usuario" maxlength="50" value="<?= esc(old('usuario')) ?>" autocomplete="off" required>
-            </label>
-            <label class="form-field">Contraseña
-                <input name="password" type="password" minlength="10" maxlength="255" autocomplete="new-password" required>
-            </label>
-            <label class="form-field">Cargo
-                <?= $renderCargoSelect('cargo', 'cargo-create', $cargoAnterior, $cargos) ?>
-            </label>
-            <label class="form-field full cargo-otro" data-cargo-otro-for="cargo-create" <?= $cargoAnterior === 'Otro' ? '' : 'hidden' ?>>Cargo personalizado
-                <input name="cargo_otro" maxlength="80" value="<?= esc($cargoOtroAnterior) ?>" placeholder="Escribe el cargo" <?= $cargoAnterior === 'Otro' ? 'required' : '' ?>>
-            </label>
-            <fieldset class="form-field full permissions-fieldset">
-                <legend>Secciones y permisos</legend>
-                <p class="form-hint">El Dashboard empieza desmarcado. Marca solo las secciones que esta cuenta puede ver.</p>
-                <?= $renderPermisos($permissionGroups, $permisosAnteriores) ?>
-            </fieldset>
-        </div>
-        <button class="button primary" type="submit">Crear usuario</button>
-    </form>
-</section>
 <?php endif; ?>
 
 <section class="panel">
@@ -193,6 +167,51 @@ $renderPermisos = static function (array $permissionGroups, array $seleccionados
         </div>
     <?php endif; ?>
 </section>
+
+<?php if (! empty($esAdmin)): ?>
+<dialog id="create-user-dialog" class="user-modal" aria-labelledby="create-user-title">
+    <form class="user-modal-form" action="<?= base_url('admin/usuarios') ?>" method="post">
+        <?= csrf_field() ?>
+        <header class="user-modal-head">
+            <div>
+                <h2 id="create-user-title">Crear usuario</h2>
+                <p>Registra una cuenta y define las secciones que podrá ver.</p>
+            </div>
+            <button class="user-modal-close" type="button" data-close-user-modal aria-label="Cerrar">&times;</button>
+        </header>
+        <div class="user-modal-body">
+            <?php if ($error && $abrirModal): ?><div class="alert error"><?= esc($error) ?></div><?php endif; ?>
+            <div class="form-grid">
+                <label class="form-field">Nombre
+                    <input name="nombre" maxlength="100" value="<?= esc(old('nombre')) ?>" required>
+                </label>
+                <label class="form-field">Usuario
+                    <input name="usuario" maxlength="50" value="<?= esc(old('usuario')) ?>" autocomplete="off" required>
+                </label>
+                <label class="form-field">Contraseña
+                    <input name="password" type="password" minlength="10" maxlength="255" autocomplete="new-password" required>
+                </label>
+                <label class="form-field">Cargo
+                    <?= $renderCargoSelect('cargo', 'cargo-create', $cargoAnterior, $cargos) ?>
+                </label>
+                <label class="form-field full cargo-otro" data-cargo-otro-for="cargo-create" <?= $cargoAnterior === 'Otro' ? '' : 'hidden' ?>>Cargo personalizado
+                    <input name="cargo_otro" maxlength="80" value="<?= esc($cargoOtroAnterior) ?>" placeholder="Escribe el cargo" <?= $cargoAnterior === 'Otro' ? 'required' : '' ?>>
+                </label>
+                <fieldset class="form-field full permissions-fieldset">
+                    <legend>Secciones y permisos</legend>
+                    <p class="form-hint">El Dashboard empieza desmarcado. Marca solo las secciones que esta cuenta puede ver.</p>
+                    <?= $renderPermisos($permissionGroups, $permisosAnteriores) ?>
+                </fieldset>
+            </div>
+        </div>
+        <footer class="user-modal-foot">
+            <button class="button secondary" type="button" data-close-user-modal>Cancelar</button>
+            <button class="button primary" type="submit" data-submit-user>Crear usuario</button>
+        </footer>
+    </form>
+</dialog>
+<?php endif; ?>
+
 <dialog id="delete-dialog" aria-labelledby="delete-title">
     <form id="delete-form" method="post">
         <?= csrf_field() ?>
@@ -215,6 +234,35 @@ $renderPermisos = static function (array $permissionGroups, array $seleccionados
         });
     });
     document.querySelector('[data-close-dialog]')?.addEventListener('click', () => deleteDialog.close());
+
+    const createDialog = document.getElementById('create-user-dialog');
+    if (createDialog) {
+        const openCreateDialog = () => {
+            createDialog.showModal();
+            createDialog.querySelector('input[name="nombre"]')?.focus();
+        };
+        document.querySelector('[data-open-user-modal]')?.addEventListener('click', openCreateDialog);
+        createDialog.querySelectorAll('[data-close-user-modal]').forEach((button) => {
+            button.addEventListener('click', () => createDialog.close());
+        });
+        createDialog.addEventListener('click', (event) => {
+            if (event.target === createDialog) {
+                createDialog.close();
+            }
+        });
+        createDialog.querySelector('form')?.addEventListener('submit', (event) => {
+            const form = event.currentTarget;
+            if (form.dataset.submitting === 'true') {
+                event.preventDefault();
+                return;
+            }
+            form.dataset.submitting = 'true';
+            form.querySelector('[data-submit-user]')?.setAttribute('disabled', 'disabled');
+        });
+        <?php if ($abrirModal): ?>
+        openCreateDialog();
+        <?php endif; ?>
+    }
 
     document.querySelectorAll('[data-cargo-otro-for]').forEach((wrapper) => {
         const select = document.getElementById(wrapper.dataset.cargoOtroFor);

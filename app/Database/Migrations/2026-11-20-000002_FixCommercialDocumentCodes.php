@@ -19,7 +19,7 @@ class FixCommercialDocumentCodes extends Migration
     {
         $this->backfillContratos();
         $this->backfillAjustes();
-        $this->recalcularSecuencias();
+        // Las secuencias iniciales se cargan con SequenceSeeder (migraciones = estructura).
 
         $this->ensureIndex('contratos', 'contratos_cotizacion_id_unique', ['cotizacion_id'], true);
         $this->ensureIndex('eventos_comerciales', 'eventos_cotizacion_fecha_index', ['cotizacion_id', 'creado_en']);

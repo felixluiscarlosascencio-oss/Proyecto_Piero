@@ -37,7 +37,7 @@ $categoria = (string) ($portafolio['categoria'] ?? '');
                         static fn (string $url): bool => $url !== '' && $url !== $imagenUrl
                     ));
                     $tieneDetalles = $descripcion !== '' || $detalles !== [] || $medida !== ''
-                        || $orientacionTexto !== '' || $etiqueta !== '' || $galeria !== [];
+                        || $orientacionTexto !== '' || $etiqueta !== '';
                     $nivel = trim((string) ($servicio['nivel'] ?? ''));
                     $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                     ?>
@@ -116,8 +116,20 @@ $categoria = (string) ($portafolio['categoria'] ?? '');
         </button>
         <div class="catalogo-modal__media" id="catalogo-modelo-media">
             <span class="catalogo-modal__etiqueta" id="catalogo-modelo-etiqueta" hidden></span>
-            <img id="catalogo-modelo-imagen" src="" alt="">
-            <i class="fa-solid fa-camera-retro" id="catalogo-modelo-sin-imagen" aria-hidden="true" hidden></i>
+            <div class="catalogo-modal__stage">
+                <img id="catalogo-modelo-imagen" src="" alt="">
+                <i class="fa-solid fa-camera-retro" id="catalogo-modelo-sin-imagen" aria-hidden="true" hidden></i>
+            </div>
+            <button class="catalogo-modal__nav catalogo-modal__nav--prev" type="button" id="catalogo-modelo-prev" aria-label="Imagen anterior" hidden>
+                <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+            </button>
+            <button class="catalogo-modal__nav catalogo-modal__nav--next" type="button" id="catalogo-modelo-next" aria-label="Imagen siguiente" hidden>
+                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+            </button>
+            <div class="catalogo-modal__controles" id="catalogo-modelo-controles" hidden>
+                <div class="catalogo-modal__dots" id="catalogo-modelo-dots"></div>
+                <span class="catalogo-modal__contador" id="catalogo-modelo-contador" aria-live="polite"></span>
+            </div>
         </div>
         <div class="catalogo-modal__info" id="catalogo-modelo-info">
             <span class="catalogo-modal__numero" id="catalogo-modelo-numero"></span>
@@ -125,7 +137,6 @@ $categoria = (string) ($portafolio['categoria'] ?? '');
             <p class="catalogo-modal__descripcion" id="catalogo-modelo-descripcion"></p>
             <dl class="catalogo-modal__datos" id="catalogo-modelo-datos"></dl>
             <ul class="catalogo-modal__detalles" id="catalogo-modelo-detalles"></ul>
-            <div class="catalogo-modal__galeria" id="catalogo-modelo-galeria"></div>
         </div>
     </div>
 </div>
@@ -148,8 +159,14 @@ $categoria = (string) ($portafolio['categoria'] ?? '');
     const descripcion = document.getElementById('catalogo-modelo-descripcion');
     const datos = document.getElementById('catalogo-modelo-datos');
     const detalles = document.getElementById('catalogo-modelo-detalles');
-    const galeria = document.getElementById('catalogo-modelo-galeria');
+    const anterior = document.getElementById('catalogo-modelo-prev');
+    const siguiente = document.getElementById('catalogo-modelo-next');
+    const controles = document.getElementById('catalogo-modelo-controles');
+    const dots = document.getElementById('catalogo-modelo-dots');
+    const contador = document.getElementById('catalogo-modelo-contador');
     let focoAnterior = null;
+    let imagenesModal = [];
+    let indiceActual = 0;
 
     const listaJson = (valor) => {
         if (!valor) {
@@ -177,15 +194,71 @@ $categoria = (string) ($portafolio['categoria'] ?? '');
         datos.append(grupo);
     };
 
+    const pintarControles = () => {
+        const total = imagenesModal.length;
+        const multiple = total > 1;
+        anterior.hidden = !multiple;
+        siguiente.hidden = !multiple;
+        controles.hidden = !multiple;
+        if (contador) {
+            contador.textContent = multiple ? (indiceActual + 1) + ' / ' + total : '';
+        }
+        if (dots) {
+            dots.querySelectorAll('.catalogo-modal__dot').forEach((dot, indice) => {
+                dot.setAttribute('aria-current', indice === indiceActual ? 'true' : 'false');
+            });
+        }
+    };
+
+    const pintarImagen = (indice) => {
+        if (imagenesModal.length === 0) {
+            imagen.hidden = true;
+            imagen.removeAttribute('src');
+            sinImagen.hidden = false;
+            pintarControles();
+            return;
+        }
+
+        indiceActual = (indice + imagenesModal.length) % imagenesModal.length;
+        imagen.src = imagenesModal[indiceActual];
+        imagen.hidden = false;
+        sinImagen.hidden = true;
+        pintarControles();
+    };
+
+    const construirPuntos = (nombre) => {
+        if (!dots) {
+            return;
+        }
+        dots.replaceChildren();
+        if (imagenesModal.length < 2) {
+            return;
+        }
+
+        imagenesModal.forEach((url, indice) => {
+            const punto = document.createElement('button');
+            punto.type = 'button';
+            punto.className = 'catalogo-modal__dot';
+            punto.setAttribute('aria-label', 'Ver imagen ' + (indice + 1) + ' de ' + imagenesModal.length + ' de ' + nombre);
+            punto.setAttribute('aria-current', indice === 0 ? 'true' : 'false');
+            punto.addEventListener('click', () => pintarImagen(indice));
+            dots.append(punto);
+        });
+    };
+
     const abrir = (boton) => {
         const datosModelo = boton.dataset;
         const imagenUrl = datosModelo.modeloImagen || '';
         const tieneDetalles = datosModelo.modeloTieneDetalles === '1';
+        const nombre = datosModelo.modeloNombre || 'el modelo';
 
-        imagen.src = imagenUrl;
+        imagenesModal = [imagenUrl, ...listaJson(datosModelo.modeloGaleria)]
+            .filter((url, indice, lista) => typeof url === 'string' && url.trim() !== '' && lista.indexOf(url) === indice);
+        indiceActual = 0;
+        construirPuntos(nombre);
+        pintarImagen(0);
         imagen.alt = datosModelo.modeloNombre || 'Modelo del catálogo';
-        imagen.hidden = imagenUrl === '';
-        sinImagen.hidden = imagenUrl !== '';
+
         const orientacion = datosModelo.modeloOrientacion || '';
         media.classList.toggle('is-horizontal', orientacion === 'horizontal');
         media.classList.toggle('is-vertical', orientacion === 'vertical');
@@ -201,7 +274,6 @@ $categoria = (string) ($portafolio['categoria'] ?? '');
             descripcion.hidden = descripcion.textContent === '';
             datos.replaceChildren();
             detalles.replaceChildren();
-            galeria.replaceChildren();
 
             agregarDato('Medida', datosModelo.modeloMedida || '');
             agregarDato('Orientación', datosModelo.modeloOrientacionTexto || '');
@@ -212,17 +284,8 @@ $categoria = (string) ($portafolio['categoria'] ?? '');
                 detalles.append(item);
             });
 
-            listaJson(datosModelo.modeloGaleria).forEach((url) => {
-                const foto = document.createElement('img');
-                foto.src = url;
-                foto.alt = 'Vista adicional de ' + (datosModelo.modeloNombre || 'el modelo');
-                foto.loading = 'lazy';
-                galeria.append(foto);
-            });
-
             datos.hidden = datos.children.length === 0;
             detalles.hidden = detalles.children.length === 0;
-            galeria.hidden = galeria.children.length === 0;
         }
 
         focoAnterior = document.activeElement;
@@ -252,9 +315,21 @@ $categoria = (string) ($portafolio['categoria'] ?? '');
         elemento.addEventListener('click', cerrar);
     });
 
+    anterior?.addEventListener('click', () => pintarImagen(indiceActual - 1));
+    siguiente?.addEventListener('click', () => pintarImagen(indiceActual + 1));
+
     document.addEventListener('keydown', (event) => {
+        if (modal.hidden) {
+            return;
+        }
         if (event.key === 'Escape') {
             cerrar();
+            return;
+        }
+        if (imagenesModal.length > 1 && event.key === 'ArrowLeft') {
+            pintarImagen(indiceActual - 1);
+        } else if (imagenesModal.length > 1 && event.key === 'ArrowRight') {
+            pintarImagen(indiceActual + 1);
         }
     });
 })();

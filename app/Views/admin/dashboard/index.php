@@ -51,11 +51,11 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
     </section>
 </div>
 
-<section class="panel period-bar">
+<section class="panel period-bar<?= empty($esReporte) ? ' period-bar--compact' : '' ?>">
     <form action="<?= $urlTabla ?>" method="get">
         <div class="period-controls">
             <label class="filter-field">
-                <span>Periodo del gráfico</span>
+                <span><?= ! empty($esReporte) ? 'Periodo del gráfico' : 'Periodo de indicadores' ?></span>
                 <select name="periodo" id="periodo-select">
                     <?php foreach (['7d' => 'Últimos 7 días', '30d' => 'Últimos 30 días', 'mes' => 'Mes actual', 'mes_anterior' => 'Mes anterior', 'custom' => 'Rango personalizado'] as $valor => $etiqueta): ?>
                         <option value="<?= esc($valor) ?>" <?= $periodo === $valor ? 'selected' : '' ?>><?= esc($etiqueta) ?></option>
@@ -78,7 +78,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
     </form>
 </section>
 
-<div class="dashboard-metrics">
+<div class="dashboard-metrics<?= ! empty($esReporte) ? ' dashboard-metrics--report' : '' ?>">
     <article class="panel metric-card">
         <div class="metric-heading"><span>Documentos del periodo</span><i class="metric-icon icon-calendar" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></i></div>
         <strong><?= number_format($documentosPeriodo) ?></strong>
@@ -220,7 +220,7 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
 </div>
 <?php endif; ?>
 
-<section class="panel dashboard-table-panel">
+<section class="panel dashboard-table-panel" id="dashboard-table" data-table-section>
     <div class="panel-section-heading">
         <div>
             <h2>Últimas cotizaciones y solicitudes recibidas</h2>
@@ -341,10 +341,10 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
         render(context, width, height);
     };
     const renderLinea = () => draw(document.getElementById('quotes-month-chart'), (context, width, height) => {
-        const left = 34;
-        const right = 12;
-        const top = 16;
-        const bottom = height - 28;
+        const left = 46;
+        const right = 16;
+        const top = 14;
+        const bottom = height - 34;
         const ancho = Math.max(0, width - left - right);
         const alto = Math.max(0, bottom - top);
         const max = Math.max(1, ...serie.map((d) => Math.max(d.solicitudes, d.cotizaciones)));
@@ -359,7 +359,8 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
             context.strokeStyle = '#edf0ef';
             context.stroke();
             context.fillStyle = '#89918f';
-            context.fillText(String(Math.round(max * (1 - tick / 4))), left - 8, y);
+            const valorTick = max * (1 - tick / 4);
+            context.fillText(Number.isInteger(valorTick) ? String(valorTick) : valorTick.toFixed(1), left - 9, y);
         }
         const punto = (indice, valor) => ({
             x: left + (serie.length < 2 ? ancho / 2 : (indice / (serie.length - 1)) * ancho),
@@ -387,14 +388,65 @@ $ordenar = static function (string $columna, string $etiqueta) use ($filtros, $e
             context.lineCap = 'round';
             context.stroke();
         });
-        const paso = Math.max(1, Math.ceil(serie.length / 8));
-        context.textAlign = 'center';
+
+        // Etiquetas de fecha: se reduce la cantidad según el ancho real de cada
+        // etiqueta para que nunca se superpongan entre sí ni con el borde.
+        context.font = width < 480 ? '10px Segoe UI, sans-serif' : '11px Segoe UI, sans-serif';
         context.textBaseline = 'alphabetic';
-        serie.forEach((d, i) => {
-            if (i % paso !== 0 && i !== serie.length - 1) return;
-            const p = punto(i, 0);
+        const anchoEtiqueta = serie.reduce((mayor, d) => Math.max(mayor, context.measureText(d.label).width), 0);
+        const maxEtiquetas = Math.max(2, Math.floor(ancho / Math.max(30, anchoEtiqueta + 20)));
+        const paso = Math.max(1, Math.ceil(serie.length / maxEtiquetas));
+        const indices = [];
+        for (let indice = 0; indice < serie.length; indice += paso) {
+            indices.push(indice);
+        }
+        if (indices[indices.length - 1] !== serie.length - 1) {
+            indices.push(serie.length - 1);
+        }
+
+        const etiquetas = indices.map((indice) => {
+            const x = punto(indice, 0).x;
+            return {
+                indice,
+                x,
+                ancho: context.measureText(serie[indice].label).width,
+                esUltima: indice === serie.length - 1,
+            };
+        });
+
+        // La última fecha siempre se muestra; si choca con la anterior, se
+        // retira la anterior para evitar textos superpuestos.
+        const visibles = [];
+        etiquetas.forEach((etiqueta) => {
+            if (visibles.length === 0) {
+                visibles.push(etiqueta);
+                return;
+            }
+            const previa = visibles[visibles.length - 1];
+            const solapa = etiqueta.x - etiqueta.ancho / 2 < previa.x + previa.ancho / 2 + 10;
+            if (!solapa) {
+                visibles.push(etiqueta);
+                return;
+            }
+            if (etiqueta.esUltima) {
+                while (visibles.length > 0
+                    && etiqueta.x - etiqueta.ancho / 2 < visibles[visibles.length - 1].x + visibles[visibles.length - 1].ancho / 2 + 10) {
+                    visibles.pop();
+                }
+                visibles.push(etiqueta);
+            }
+        });
+
+        visibles.forEach((etiqueta) => {
+            let alineacion = 'center';
+            if (etiqueta.x + etiqueta.ancho / 2 > width - 2) {
+                alineacion = 'right';
+            } else if (etiqueta.x - etiqueta.ancho / 2 < 2) {
+                alineacion = 'left';
+            }
+            context.textAlign = alineacion;
             context.fillStyle = '#68716e';
-            context.fillText(d.label, p.x, height - 8);
+            context.fillText(serie[etiqueta.indice].label, etiqueta.x, height - 10);
         });
     });
     const renderEstados = () => draw(document.getElementById('quotes-status-chart'), (context, width, height) => {

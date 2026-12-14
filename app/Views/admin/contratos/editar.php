@@ -52,18 +52,27 @@
 
 <section class="panel contract-panel">
     <h2>Datos vigentes</h2>
-    <?php $saldoActual = (float) ($saldoVigente ?? 0); ?>
+    <?php
+    $saldoActual = (float) ($saldoVigente ?? 0);
+    $resumen = $resumen ?? [];
+    $cantidadInicial = (int) ($resumen['cantidad_inicial'] ?? $contrato['cant_alumnos_inicial'] ?? 0);
+    $cantidadVigente = (int) ($resumen['cantidad_vigente'] ?? $cantidadInicial);
+    $precioUnitario = (float) ($resumen['precio_unitario'] ?? $precioBaseAlumno ?? 0);
+    ?>
     <dl class="quote-details contract-details">
         <div><dt>Persona encargada vigente</dt><dd><?= esc(($personaVigente['persona_encargada'] ?? '') ?: 'Sin especificar') ?></dd></div>
         <div><dt>Teléfono / WhatsApp vigente</dt><dd><?= esc(($personaVigente['telefono_contacto'] ?? '') ?: 'Sin especificar') ?></dd></div>
+        <div><dt>Alumnos iniciales</dt><dd><?= esc($cantidadInicial) ?></dd></div>
+        <div><dt>Alumnos vigentes</dt><dd><strong><?= esc($cantidadVigente) ?></strong></dd></div>
+        <div><dt>Precio unitario acordado</dt><dd>S/ <?= number_format($precioUnitario, 2) ?></dd></div>
         <div><dt>Monto original</dt><dd>S/ <?= number_format((float) ($contrato['monto_total'] ?? 0), 2) ?></dd></div>
         <div><dt>Monto vigente</dt><dd><strong>S/ <?= number_format((float) ($montoVigente ?? $contrato['monto_total'] ?? 0), 2) ?></strong></dd></div>
-        <div><dt>Monto pagado</dt><dd>S/ <?= number_format((float) ($contrato['monto_pagado'] ?? 0), 2) ?></dd></div>
+        <div><dt>Total abonado</dt><dd>S/ <?= number_format((float) ($resumen['abonado'] ?? $montoPagado ?? 0), 2) ?></dd></div>
         <div>
             <dt>Saldo vigente</dt>
             <dd>
                 <?php if ($saldoActual < 0): ?>
-                    <strong>S/ <?= number_format(abs($saldoActual), 2) ?> a favor (crédito)</strong>
+                    <strong>S/ <?= number_format(abs($saldoActual), 2) ?> a favor (excedente)</strong>
                 <?php elseif ($saldoActual === 0.0): ?>
                     <strong>S/ 0.00 · sin saldo pendiente</strong>
                 <?php else: ?>
@@ -71,9 +80,22 @@
                 <?php endif; ?>
             </dd>
         </div>
+        <div>
+            <dt>Avance del 50 %</dt>
+            <dd>
+                <?php if (! empty($resumen['cumple_50'])): ?>
+                    <strong>Cumplido</strong> · umbral S/ <?= number_format((float) ($resumen['umbral_50'] ?? 0), 2) ?>
+                <?php else: ?>
+                    Faltan S/ <?= number_format(max(0, (float) ($resumen['umbral_50'] ?? 0) - (float) ($resumen['abonado'] ?? 0)), 2) ?>
+                    para el umbral de S/ <?= number_format((float) ($resumen['umbral_50'] ?? 0), 2) ?>
+                <?php endif; ?>
+            </dd>
+        </div>
     </dl>
-    <small>Monto vigente = monto original + suma de ajustes. El saldo no vuelve a sumar el detalle por alumno.</small>
+    <small>Monto vigente = monto original + suma de adendas. Saldo = monto vigente − abonos válidos. El 50 % acumulado es un indicador posterior a las sesiones fotográficas y no bloquea etapas. El saldo restante se paga contraentrega.</small>
 </section>
+
+<?= $this->include('admin/contratos/_abonos') ?>
 
 <?php
 $etapasCompletadas = count(array_filter($etapas, static fn ($etapa) => $etapa['estado'] === 'completada'));
@@ -139,6 +161,7 @@ $totalEtapas = count($etapas);
             'alumno_alta'      => 'Alta de alumno',
             'alumno_retiro'    => 'Retiro de alumno',
             'alumno_excepcion' => 'Excepción de monto',
+            'alumnos_cantidad' => 'Variación de alumnos',
             'persona'          => 'Persona encargada',
             'servicio'         => 'Servicio adicional',
             'alumnos'          => 'Alumnos (anterior)',
@@ -147,7 +170,7 @@ $totalEtapas = count($etapas);
         ?>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>Código</th><th>Fecha</th><th>Tipo</th><th>Motivo</th><th>Detalle</th><th>Impacto financiero</th></tr></thead>
+                <thead><tr><th>Código</th><th>Fecha</th><th>Tipo</th><th>Motivo</th><th>Detalle</th><th>Impacto financiero</th><th>PDF</th></tr></thead>
                 <tbody>
                     <?php foreach ($ajustes as $ajuste): ?>
                         <?php $detalle = json_decode((string) $ajuste['detalle_json'], true); ?>
@@ -166,6 +189,9 @@ $totalEtapas = count($etapas);
                                     → S/ <?= number_format((float) ($detalle['precio_nuevo'] ?? 0), 2) ?>
                                 <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'persona'): ?>
                                     <?= esc($detalle['persona_nueva'] ?? '') ?> · <?= esc($detalle['telefono_nuevo'] ?? '') ?>
+                                <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'alumnos_cantidad'): ?>
+                                    <?= esc($detalle['cantidad_anterior'] ?? 0) ?> → <?= esc($detalle['cantidad_nueva'] ?? 0) ?> alumnos
+                                    (<?= (int) ($detalle['delta'] ?? 0) >= 0 ? '+' : '' ?><?= esc($detalle['delta'] ?? 0) ?> × S/ <?= number_format((float) ($detalle['precio_unitario'] ?? 0), 2) ?>)
                                 <?php elseif (is_array($detalle) && $ajuste['tipo'] === 'servicio' && ! isset($detalle['cantidad'])): ?>
                                     <?= esc($detalle['servicio'] ?? '') ?> · S/ <?= number_format((float) ($detalle['monto_servicio'] ?? 0), 2) ?>
                                     + ajuste S/ <?= number_format((float) ($detalle['ajuste_extra'] ?? 0), 2) ?>
@@ -178,6 +204,10 @@ $totalEtapas = count($etapas);
                                 <?php endif; ?>
                             </td>
                             <td>S/ <?= number_format((float) $ajuste['impacto_financiero'], 2) ?></td>
+                            <td>
+                                <a class="button secondary compact" href="<?= base_url('admin/contratos/' . $contrato['id'] . '/adendas/' . $ajuste['id'] . '/pdf') ?>">PDF adenda</a>
+                                <?php if (! empty($ajuste['pdf_generado_en'])): ?><br><small>Generado <?= esc(date('d/m/Y H:i', strtotime($ajuste['pdf_generado_en']))) ?></small><?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
@@ -196,6 +226,7 @@ $totalEtapas = count($etapas);
                         <option value="alumno_alta">Alumno: alta</option>
                         <option value="alumno_retiro">Alumno: retiro</option>
                         <option value="alumno_excepcion">Alumno: excepción de monto</option>
+                        <option value="alumnos_cantidad">Alumnos: variación de cantidad</option>
                         <option value="persona">Persona encargada</option>
                         <option value="servicio">Servicio adicional</option>
                     </select>
@@ -244,6 +275,16 @@ $totalEtapas = count($etapas);
                     <label class="form-field"><span id="monto-alumno-label">Monto exacto a descontar (S/)</span>
                         <input id="monto-alumno" class="compact-number money-number" name="monto_alumno" type="number" min="0" max="99999999.99" step="0.01" onfocus="this.select()">
                     </label>
+                </div>
+
+                <div class="adjustment-fields" data-cambio="alumnos_cantidad">
+                    <label class="form-field">Cantidad vigente
+                        <input readonly value="<?= esc($resumen['cantidad_vigente'] ?? $contrato['cant_alumnos_inicial'] ?? 0) ?>">
+                    </label>
+                    <label class="form-field">Nueva cantidad
+                        <input id="cantidad-nueva" class="compact-number" name="cantidad_nueva" type="number" min="1" max="999" value="<?= esc(old('cantidad_nueva', $resumen['cantidad_vigente'] ?? $contrato['cant_alumnos_inicial'] ?? 0)) ?>">
+                    </label>
+                    <small class="hint full">Impacto = diferencia de alumnos × precio unitario acordado (S/ <?= number_format((float) ($precioBaseAlumno ?? 0), 2) ?>). No se registran nombres ni datos personales.</small>
                 </div>
 
                 <div class="adjustment-fields" data-cambio="persona">
@@ -358,10 +399,14 @@ $totalEtapas = count($etapas);
     const extra = document.querySelector('[name="ajuste_extra"]');
     const salida = document.getElementById('cambio-impacto');
     const labelAlumno = document.getElementById('monto-alumno-label');
+    const cantidadNueva = document.getElementById('cantidad-nueva');
+    const cantidadVigente = Number('<?= (int) ($resumen['cantidad_vigente'] ?? $contrato['cant_alumnos_inicial'] ?? 0) ?>') || 0;
+    const precioUnitario = Number('<?= number_format((float) ($precioBaseAlumno ?? 0), 2, '.', '') ?>') || 0;
     const requeridos = {
         alumno_alta: ['nombre_completo', 'tipo_registro', 'monto_alta'],
         alumno_retiro: ['alumno_id', 'monto_alumno'],
         alumno_excepcion: ['alumno_id', 'monto_alumno'],
+        alumnos_cantidad: ['cantidad_nueva'],
         persona: ['persona_encargada', 'telefono_contacto'],
         servicio: ['servicio_id', 'monto_servicio'],
     };
@@ -413,6 +458,10 @@ $totalEtapas = count($etapas);
         if (tipo.value === 'servicio') {
             impacto = (Number(montoServicio && montoServicio.value) || 0) + (Number(extra && extra.value) || 0);
         }
+        if (tipo.value === 'alumnos_cantidad') {
+            const nueva = Number(cantidadNueva && cantidadNueva.value) || cantidadVigente;
+            impacto = (nueva - cantidadVigente) * precioUnitario;
+        }
 
         if (salida) {
             salida.innerHTML = '<strong>Impacto financiero: S/ ' + impacto.toFixed(2) + '</strong>';
@@ -421,7 +470,7 @@ $totalEtapas = count($etapas);
 
     tipo.addEventListener('change', () => { setMontoAlumno(); sync(); });
     if (alumno) alumno.addEventListener('change', () => { setMontoAlumno(); sync(); });
-    [montoAlta, montoAlumno, montoServicio, extra].forEach((campo) => {
+    [montoAlta, montoAlumno, montoServicio, extra, cantidadNueva].forEach((campo) => {
         if (campo) campo.addEventListener('input', sync);
     });
     if (servicio) {

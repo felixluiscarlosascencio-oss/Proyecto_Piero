@@ -21,7 +21,9 @@ $notificacionesPanel = panel_notificaciones(6);
 <body>
     <div class="admin-shell<?= in_array($rutaActual, ['admin', 'admin/dashboard', 'admin/reportes'], true) ? ' dashboard-shell' : '' ?>">
         <aside class="admin-sidebar">
-            <a class="admin-brand" href="<?= \App\Libraries\AdminAccess::landingUrl() ?>">PIERO <span>PRODUCCIONES</span></a>
+            <header class="admin-sidebar-head">
+                <a class="admin-brand" href="<?= \App\Libraries\AdminAccess::landingUrl() ?>">PIERO <span>PRODUCCIONES</span></a>
+            </header>
             <nav class="admin-nav" aria-label="Menú administrativo">
                 <?php if (\App\Libraries\AdminAccess::can('dashboard.ver')): ?>
                 <div class="admin-nav-group">
@@ -193,5 +195,6 @@ $notificacionesPanel = panel_notificaciones(6);
     <?php if (str_starts_with($rutaActual, 'admin/servicios')): ?>
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
     <?php endif; ?>
+    <script src="<?= base_url('js/admin-scroll.js') ?>" defer></script>
 </body>
 </html>

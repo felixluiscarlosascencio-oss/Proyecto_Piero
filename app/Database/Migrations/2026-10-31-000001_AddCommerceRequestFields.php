@@ -49,50 +49,8 @@ class AddCommerceRequestFields extends Migration
             ]);
         }
 
-        if ($this->db->table('servicios')->countAllResults() === 0) {
-            $this->db->table('servicios')->insertBatch([
-                [
-                    'nombre_item' => 'Paquete Base Anuario',
-                    'descripcion' => 'Servicio base para preparar recuerdos de la promoción.',
-                    'detalle_largo' => 'La cobertura, el contenido y los acabados del anuario se coordinan con la institución al preparar la cotización.',
-                    'galeria_json' => '[]',
-                    'etiqueta_destacada' => null,
-                    'precio_interno' => 0,
-                ],
-                [
-                    'nombre_item' => 'Sesión de Exteriores y Drone',
-                    'descripcion' => 'Sesión fotográfica de la promoción en exteriores.',
-                    'detalle_largo' => 'La locación, disponibilidad de tomas aéreas y condiciones de la sesión se coordinan con la institución.',
-                    'galeria_json' => '[]',
-                    'etiqueta_destacada' => null,
-                    'precio_interno' => 0,
-                ],
-                [
-                    'nombre_item' => 'Cuadro Retrato de Graduación',
-                    'descripcion' => 'Retrato de graduación con acabado por definir.',
-                    'detalle_largo' => 'La presentación, las medidas y el acabado se confirman con la institución al preparar la cotización.',
-                    'galeria_json' => '[]',
-                    'etiqueta_destacada' => null,
-                    'precio_interno' => 0,
-                ],
-                [
-                    'nombre_item' => 'Cuadro Giratorio de Graduación',
-                    'descripcion' => 'Cuadro decorativo giratorio para recordar la graduación.',
-                    'detalle_largo' => 'Producto decorativo de graduación con diseño giratorio. Los acabados y medidas se confirman al preparar la cotización.',
-                    'galeria_json' => '[]',
-                    'etiqueta_destacada' => null,
-                    'precio_interno' => 0,
-                ],
-                [
-                    'nombre_item' => 'Cuadro de Graduación',
-                    'descripcion' => 'Cuadro conmemorativo de la promoción.',
-                    'detalle_largo' => 'Cuadro conmemorativo personalizado para la promoción. Las medidas y acabados se confirman al preparar la cotización.',
-                    'galeria_json' => '[]',
-                    'etiqueta_destacada' => null,
-                    'precio_interno' => 0,
-                ],
-            ]);
-        }
+        // El catálogo inicial de servicios se carga con MasterDataSeeder.
+        // Las migraciones solo definen estructura.
     }
 
     public function down()

@@ -35,6 +35,7 @@ class AdminAccess
                 'cotizaciones.creadas'     => 'Cotizaciones creadas',
                 'cotizaciones.vigentes'    => 'Cotizaciones vigentes',
                 'cotizaciones.historial'   => 'Historial de versiones',
+                'cotizaciones.eliminar'    => 'Solicitar eliminación de cotizaciones',
             ],
         ],
         'servicios' => [
@@ -46,7 +47,16 @@ class AdminAccess
         'contratos' => [
             'label'       => 'Contratos',
             'permissions' => [
-                'contratos.ver' => 'Contratos',
+                'contratos.ver'    => 'Contratos',
+                'contratos.editar' => 'Editar contratos y adendas',
+            ],
+        ],
+        'abonos' => [
+            'label'       => 'Abonos',
+            'permissions' => [
+                'abonos.ver'       => 'Ver abonos y saldos',
+                'abonos.registrar' => 'Registrar abonos',
+                'abonos.corregir'  => 'Anular y corregir abonos',
             ],
         ],
         'usuarios' => [

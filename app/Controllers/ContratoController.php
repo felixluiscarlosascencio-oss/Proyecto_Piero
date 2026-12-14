@@ -4,8 +4,10 @@ namespace App\Controllers;
 
 use App\Libraries\AdminAccess;
 use App\Libraries\ContratoEtapas;
+use App\Libraries\ContratoSaldos;
 use App\Libraries\DocumentoCodigo;
 use App\Libraries\Notificaciones;
+use App\Models\ContratoAbonoModel;
 use App\Models\ServicioModel;
 use Config\Database;
 use Dompdf\Dompdf;
@@ -75,12 +77,12 @@ class ContratoController extends BaseController
             $datos = json_decode($contrato[$detalle . '_json'] ?? '[]', true);
             $contrato[$detalle] = is_array($datos) ? $datos : [];
         }
-        $montoVigente = (float) ($contrato['monto_total'] ?? 0);
-        foreach ($ajustes as $ajuste) {
-            $montoVigente += (float) ($ajuste['impacto_financiero'] ?? 0);
-        }
-        $montoPagado = (float) ($contrato['monto_pagado'] ?? 0);
-        $saldoVigente = round($montoVigente - $montoPagado, 2);
+
+        $resumen = ContratoSaldos::resumen($db, $id);
+        $montoVigente = $resumen['monto_vigente'];
+        $montoPagado = $resumen['abonado'];
+        $saldoVigente = $resumen['saldo'];
+        $abonos = $db->tableExists('contrato_abonos') ? (new ContratoAbonoModel())->porContrato($id) : [];
         $personaVigente = $this->personaVigente($contrato, $ajustes);
 
         $serviciosCatalogo = $db->tableExists('servicios')
@@ -130,6 +132,9 @@ class ContratoController extends BaseController
             'precioBaseAlumno' => $precioBaseAlumno,
             'montoVigente' => $montoVigente,
             'saldoVigente' => $saldoVigente,
+            'montoPagado' => $montoPagado,
+            'resumen' => $resumen,
+            'abonos' => $abonos,
             'personaVigente' => $personaVigente,
             'serviciosCatalogo' => $serviciosCatalogo,
             'costoInternoEstimado' => $costoInternoEstimado,
@@ -285,7 +290,7 @@ class ContratoController extends BaseController
         $tipo = $this->postString('tipo_cambio');
         $motivo = $this->postString('motivo');
 
-        if (! in_array($tipo, ['alumno_alta', 'alumno_retiro', 'alumno_excepcion', 'persona', 'servicio'], true)
+        if (! in_array($tipo, ['alumno_alta', 'alumno_retiro', 'alumno_excepcion', 'alumnos_cantidad', 'persona', 'servicio'], true)
             || mb_strlen($motivo) < 5
             || mb_strlen($motivo) > 500) {
             return $this->errorCambio($url, 'Selecciona el cambio y escribe un motivo de 5 a 500 caracteres.');
@@ -297,6 +302,7 @@ class ContratoController extends BaseController
         $nuevoAlumno = null;
         $actualizarAlumno = [];
         $detalleAlumno = null;
+        $nuevaCantidad = null;
 
         if ($tipo === 'alumno_alta') {
             $nombre = $this->postString('nombre_completo');
@@ -402,6 +408,24 @@ class ContratoController extends BaseController
                 'persona_nueva'     => $persona,
                 'telefono_nuevo'    => $telefono,
             ];
+        } elseif ($tipo === 'alumnos_cantidad') {
+            $nuevaCantidad = filter_var($this->request->getPost('cantidad_nueva'), FILTER_VALIDATE_INT);
+            $actual = ContratoSaldos::resumen($db, $id);
+
+            if ($nuevaCantidad === false
+                || $nuevaCantidad < 1
+                || $nuevaCantidad > 999) {
+                return $this->errorCambio($url, 'La nueva cantidad de alumnos debe estar entre 1 y 999.');
+            }
+            if ($nuevaCantidad === (int) $actual['cantidad_vigente']) {
+                return $this->errorCambio($url, 'La nueva cantidad debe ser distinta de la cantidad vigente.');
+            }
+
+            $detalle = [
+                'accion'           => 'cantidad',
+                'cantidad_anterior' => (int) $actual['cantidad_vigente'],
+                'cantidad_nueva'   => $nuevaCantidad,
+            ];
         } else {
             $servicioId = (int) $this->request->getPost('servicio_id');
             $servicio = $servicioId > 0
@@ -438,6 +462,34 @@ class ContratoController extends BaseController
 
         $db->transBegin();
         try {
+            $bloqueo = ContratoSaldos::resumen($db, $id, true);
+            if ($bloqueo['contrato'] === null) {
+                throw new \RuntimeException('El contrato no está disponible.');
+            }
+
+            if ($tipo === 'alumnos_cantidad') {
+                $vigente = (int) $bloqueo['cantidad_vigente'];
+                if ($nuevaCantidad === $vigente) {
+                    throw new \RuntimeException('La cantidad de alumnos cambió mientras se registraba el ajuste. Vuelve a intentarlo.');
+                }
+                if ((float) $bloqueo['precio_unitario'] <= 0) {
+                    throw new \RuntimeException('El contrato no tiene un precio unitario válido para ajustar cantidades.');
+                }
+
+                $delta = $nuevaCantidad - $vigente;
+                $impacto = round($delta * (float) $bloqueo['precio_unitario'], 2);
+                $detalle = [
+                    'accion'            => 'cantidad',
+                    'cantidad_anterior' => $vigente,
+                    'cantidad_nueva'    => $nuevaCantidad,
+                    'delta'             => $delta,
+                    'precio_unitario'   => (float) $bloqueo['precio_unitario'],
+                    'impacto'           => $impacto,
+                ];
+
+                $db->table('contratos')->where('id', $id)->update(['cant_alumnos_vigente' => $nuevaCantidad]);
+            }
+
             if ($nuevoAlumno !== null) {
                 if (! $db->table('alumnos')->insert($nuevoAlumno)) {
                     throw new \RuntimeException('No se pudo crear el alumno.');
@@ -501,7 +553,7 @@ class ContratoController extends BaseController
                 'creado_en'     => date('Y-m-d H:i:s'),
             ]);
 
-            $this->recalcularSaldoContrato($db, $id);
+            ContratoSaldos::recalcular($db, $id);
 
             if ($db->transStatus() === false) {
                 throw new \RuntimeException('La transacción del cambio falló.');
@@ -706,32 +758,7 @@ class ContratoController extends BaseController
 
     private function recalcularSaldoContrato($db, int $contratoId): float
     {
-        $contrato = $db->table('contratos')
-            ->select('monto_total, monto_pagado')
-            ->where('id', $contratoId)
-            ->get()
-            ->getRowArray();
-
-        // Solo las cabeceras impactan el saldo. El detalle de ajuste_alumnos
-        // es auditoría y nunca se suma aquí: evita el doble conteo.
-        $totalAjustes = $db->table('contrato_ajustes')
-            ->selectSum('impacto_financiero', 'total')
-            ->where('contrato_id', $contratoId)
-            ->get()
-            ->getRowArray();
-
-        $saldo = round(
-            (float) ($contrato['monto_total'] ?? 0)
-            + (float) ($totalAjustes['total'] ?? 0)
-            - (float) ($contrato['monto_pagado'] ?? 0),
-            2
-        );
-
-        $db->table('contratos')->where('id', $contratoId)->update([
-            'monto_saldo' => $saldo,
-        ]);
-
-        return $saldo;
+        return ContratoSaldos::recalcular($db, $contratoId)['saldo'];
     }
 
     public function descargarPdf(int $id)
@@ -756,43 +783,11 @@ class ContratoController extends BaseController
             $contrato[$detalle] = $datos;
         }
 
-        $ajustes = $db->table('contrato_ajustes')
-            ->where('contrato_id', $id)
-            ->orderBy('creado_en', 'ASC')
-            ->orderBy('id', 'ASC')
-            ->get()
-            ->getResultArray();
-        $montoVigente = (float) ($contrato['monto_total'] ?? 0);
-        foreach ($ajustes as $ajuste) {
-            $montoVigente += (float) ($ajuste['impacto_financiero'] ?? 0);
-        }
-        $saldoVigente = round($montoVigente - (float) ($contrato['monto_pagado'] ?? 0), 2);
-        $personaVigente = $this->personaVigente($contrato, $ajustes);
-
-        $precioBaseAlumno = $this->precioBaseContrato($contrato);
-        $alumnos = $db->table('alumnos')
-            ->where('contrato_id', $id)
-            ->orderBy('numero_lista', 'ASC')
-            ->get()
-            ->getResultArray();
-        $excepciones = $this->excepcionesPorAlumno($db, $id);
-
-        foreach ($alumnos as &$alumno) {
-            $alumno['excepcion_delta'] = $excepciones[(int) $alumno['id']] ?? 0.0;
-            $alumno['precio_aplicado'] = (float) ($alumno['precio_aplicado'] ?? $precioBaseAlumno);
-        }
-        unset($alumno);
-
         $options = new Options();
         $options->set('isRemoteEnabled', false);
         $pdf = new Dompdf($options);
         $pdf->loadHtml(view('admin/contratos/pdf', [
             'contrato' => $contrato,
-            'ajustes' => $ajustes,
-            'alumnos' => $alumnos,
-            'personaVigente' => $personaVigente,
-            'montoVigente' => $montoVigente,
-            'saldoVigente' => $saldoVigente,
         ]), 'UTF-8');
         $pdf->setPaper('A4', 'portrait');
         $pdf->render();
@@ -802,6 +797,62 @@ class ContratoController extends BaseController
         return $this->response
             ->setHeader('Content-Type', 'application/pdf')
             ->setHeader('Content-Disposition', 'attachment; filename="' . $nombreArchivo . '.pdf"')
+            ->setBody($pdf->output());
+    }
+
+    public function descargarAdendaPdf(int $id, int $ajusteId)
+    {
+        if (! AdminAccess::can('contratos.ver')) {
+            return $this->sinPermiso('No tienes permiso para descargar adendas.');
+        }
+
+        $db = Database::connect();
+        $contrato = $db->table('contratos')->where('id', $id)->get()->getRowArray();
+        if ($contrato === null) {
+            return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
+        }
+
+        $ajuste = $db->table('contrato_ajustes')
+            ->where('id', $ajusteId)
+            ->where('contrato_id', $id)
+            ->get()
+            ->getRowArray();
+        if ($ajuste === null) {
+            return redirect()->to(base_url('admin/contratos/' . $id))->with('error', 'No se encontró la adenda solicitada.');
+        }
+
+        $creadoPor = null;
+        if (! empty($ajuste['creado_por'])) {
+            $creadoPor = $db->table('usuarios')
+                ->select('nombre, usuario')
+                ->where('id', (int) $ajuste['creado_por'])
+                ->get()
+                ->getRowArray();
+        }
+
+        $detalle = json_decode((string) ($ajuste['detalle_json'] ?? ''), true);
+
+        $options = new Options();
+        $options->set('isRemoteEnabled', false);
+        $pdf = new Dompdf($options);
+        $pdf->loadHtml(view('admin/contratos/adenda_pdf', [
+            'contrato' => $contrato,
+            'ajuste'   => $ajuste,
+            'detalle'  => is_array($detalle) ? $detalle : [],
+            'creadoPor' => $creadoPor,
+        ]), 'UTF-8');
+        $pdf->setPaper('A4', 'portrait');
+        $pdf->render();
+
+        $db->table('contrato_ajustes')->where('id', $ajusteId)->update([
+            'pdf_generado_en' => date('Y-m-d H:i:s'),
+        ]);
+
+        $codigo = preg_replace('/[^A-Za-z0-9._-]/', '-', (string) (($ajuste['codigo'] ?? '') ?: ('ade-' . $ajusteId)));
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/pdf')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $codigo . '.pdf"')
             ->setBody($pdf->output());
     }
 }

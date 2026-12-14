@@ -7,10 +7,15 @@ use App\Libraries\CatalogoImagenes;
 use App\Libraries\Notificaciones;
 use App\Models\PortafolioModel;
 use App\Models\ServicioModel;
+use CodeIgniter\HTTP\Files\UploadedFile;
 use Throwable;
 
 class ServicioAdminController extends BaseController
 {
+    private const MAX_ADICIONALES = 5;
+    private const MAX_IMAGEN_BYTES = 10485760;
+    private const MAX_TOTAL_BYTES = 36700160;
+
     public function index()
     {
         if (! AdminAccess::can('servicios.ver')) {
@@ -81,22 +86,45 @@ class ServicioAdminController extends BaseController
             return redirect()->back()->withInput()->with('error', 'Selecciona un portafolio válido.');
         }
 
-        $imagen = $this->imagenes()->guardar($this->request->getFile('imagen'), 'servicios');
+        $principal = $this->request->getFile('imagen');
+        $adicionales = $this->archivosAdicionales();
+        $errorArchivos = $this->validarImagenes($principal, $adicionales);
+        if ($errorArchivos !== null) {
+            return redirect()->back()->withInput()->with('error', $errorArchivos);
+        }
+
+        $imagen = $this->imagenes()->guardar($principal, 'servicios', self::MAX_IMAGEN_BYTES);
         if ($imagen === false) {
-            return redirect()->back()->withInput()->with('error', 'No se pudo cargar la imagen. Verifica que sea JPG, PNG o WebP de hasta 5 MB.');
+            return redirect()->back()->withInput()->with('error', 'No se pudo cargar la imagen principal. Verifica que sea JPG, JPEG, PNG o WebP de hasta 10 MB.');
+        }
+
+        $galeria = [];
+        foreach ($adicionales as $archivo) {
+            $ruta = $this->imagenes()->guardar($archivo, 'servicios', self::MAX_IMAGEN_BYTES);
+            if ($ruta === false || $ruta === null) {
+                $this->imagenes()->eliminar($imagen);
+                $this->eliminarGaleria($galeria);
+
+                return redirect()->back()->withInput()->with('error', 'No se pudo cargar una de las imágenes adicionales. Verifica que sea JPG, JPEG, PNG o WebP de hasta 10 MB.');
+            }
+            $galeria[] = $ruta;
         }
 
         $model = new ServicioModel();
+        $datos = $this->datosServicio($imagen);
+        $datos['galeria_json'] = $this->jsonGaleria($galeria);
         try {
-            $id = $model->insert($this->datosServicio($imagen));
+            $id = $model->insert($datos);
         } catch (Throwable $exception) {
             $this->imagenes()->eliminar($imagen);
+            $this->eliminarGaleria($galeria);
             log_message('error', 'Failed to create a service: ' . $exception->getMessage());
 
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar el servicio.');
         }
         if ($id === false) {
             $this->imagenes()->eliminar($imagen);
+            $this->eliminarGaleria($galeria);
 
             return redirect()->back()->withInput()->with('error', 'No se pudo guardar el servicio: ' . implode(' ', $model->errors()));
         }
@@ -151,9 +179,19 @@ class ServicioAdminController extends BaseController
         }
 
         $imagenAnterior = trim((string) ($servicio['imagen'] ?? ''));
-        $imagenSubida = $this->imagenes()->guardar($this->request->getFile('imagen'), 'servicios');
+        $galeriaAnterior = $this->galeriaActual($servicio);
+        $galeriaConservada = $this->galeriaSolicitada($galeriaAnterior);
+        $principal = $this->request->getFile('imagen');
+        $adicionales = $this->archivosAdicionales();
+
+        $errorArchivos = $this->validarImagenes($principal, $adicionales, count($galeriaConservada));
+        if ($errorArchivos !== null) {
+            return redirect()->back()->withInput()->with('error', $errorArchivos);
+        }
+
+        $imagenSubida = $this->imagenes()->guardar($principal, 'servicios', self::MAX_IMAGEN_BYTES);
         if ($imagenSubida === false) {
-            return redirect()->back()->withInput()->with('error', 'No se pudo cargar la imagen. Verifica que sea JPG, PNG o WebP de hasta 5 MB.');
+            return redirect()->back()->withInput()->with('error', 'No se pudo cargar la imagen principal. Verifica que sea JPG, JPEG, PNG o WebP de hasta 10 MB.');
         }
 
         $quitarImagen = $this->request->getPost('eliminar_imagen') === '1';
@@ -163,26 +201,41 @@ class ServicioAdminController extends BaseController
             $imagen = $quitarImagen ? null : ($imagenAnterior !== '' ? $imagenAnterior : null);
         }
 
+        $galeriaNueva = [];
+        foreach ($adicionales as $archivo) {
+            $ruta = $this->imagenes()->guardar($archivo, 'servicios', self::MAX_IMAGEN_BYTES);
+            if ($ruta === false || $ruta === null) {
+                if ($imagenSubida !== null) {
+                    $this->imagenes()->eliminar($imagenSubida);
+                }
+                $this->eliminarGaleria($galeriaNueva);
+
+                return redirect()->back()->withInput()->with('error', 'No se pudo cargar una de las imágenes adicionales. Verifica que sea JPG, JPEG, PNG o WebP de hasta 10 MB.');
+            }
+            $galeriaNueva[] = $ruta;
+        }
+
+        $galeriaFinal = array_values(array_merge($galeriaConservada, $galeriaNueva));
         $cambioImagen = ($imagen ?? '') !== $imagenAnterior;
         $datos = $this->datosServicio($imagen);
-        if ($cambioImagen) {
-            $datos['galeria_json'] = '[]';
-        }
+        $datos['galeria_json'] = $this->jsonGaleria($galeriaFinal);
 
         try {
             $actualizado = $model->update($id, $datos);
         } catch (Throwable $exception) {
-            if ($cambioImagen) {
-                $this->imagenes()->eliminar($imagen);
+            if ($imagenSubida !== null) {
+                $this->imagenes()->eliminar($imagenSubida);
             }
+            $this->eliminarGaleria($galeriaNueva);
             log_message('error', 'Failed to update service ' . $id . ': ' . $exception->getMessage());
 
             return redirect()->back()->withInput()->with('error', 'No se pudo actualizar el servicio.');
         }
         if (! $actualizado) {
-            if ($cambioImagen) {
-                $this->imagenes()->eliminar($imagen);
+            if ($imagenSubida !== null) {
+                $this->imagenes()->eliminar($imagenSubida);
             }
+            $this->eliminarGaleria($galeriaNueva);
 
             return redirect()->back()->withInput()->with('error', 'No se pudo actualizar el servicio: ' . implode(' ', $model->errors()));
         }
@@ -190,6 +243,10 @@ class ServicioAdminController extends BaseController
         if ($cambioImagen) {
             $this->imagenes()->eliminar($imagenAnterior);
         }
+
+        // Solo se eliminan del servidor las imágenes adicionales que el usuario
+        // quitó del formulario y que ya no referencia ningún otro registro.
+        $this->eliminarGaleria(array_diff($galeriaAnterior, $galeriaFinal));
 
         Notificaciones::paraPermiso(
             'servicios.ver',
@@ -227,6 +284,7 @@ class ServicioAdminController extends BaseController
         }
 
         $this->imagenes()->eliminar($servicio['imagen'] ?? null);
+        $this->eliminarGaleria($this->galeriaActual($servicio));
         Notificaciones::paraPermiso(
             'servicios.ver',
             'servicio_eliminado',
@@ -331,6 +389,118 @@ class ServicioAdminController extends BaseController
             'activo'             => $this->request->getPost('activo') ? 1 : 0,
             'orden'              => (int) ($this->request->getPost('orden') ?? 0),
         ];
+    }
+
+    /**
+     * @return list<UploadedFile>
+     */
+    private function archivosAdicionales(): array
+    {
+        $archivos = $this->request->getFileMultiple('imagenes_adicionales');
+        if (! is_array($archivos)) {
+            return [];
+        }
+
+        $validos = [];
+        foreach ($archivos as $archivo) {
+            if ($archivo instanceof UploadedFile && $archivo->getError() !== UPLOAD_ERR_NO_FILE) {
+                $validos[] = $archivo;
+            }
+        }
+
+        return $validos;
+    }
+
+    /**
+     * @param list<UploadedFile> $adicionales
+     */
+    private function validarImagenes(?UploadedFile $principal, array $adicionales, int $existentes = 0): ?string
+    {
+        if ($existentes + count($adicionales) > self::MAX_ADICIONALES) {
+            return 'Puedes guardar hasta ' . self::MAX_ADICIONALES . ' imágenes adicionales por servicio.';
+        }
+
+        $archivos = [];
+        if ($principal instanceof UploadedFile && $principal->getError() !== UPLOAD_ERR_NO_FILE) {
+            $archivos[] = $principal;
+        }
+        $archivos = array_merge($archivos, $adicionales);
+
+        $total = 0;
+        foreach ($archivos as $archivo) {
+            $error = $this->imagenes()->validar($archivo, self::MAX_IMAGEN_BYTES);
+            if ($error !== null) {
+                return $error;
+            }
+            $total += $archivo->getSize();
+        }
+
+        if ($total > self::MAX_TOTAL_BYTES) {
+            return 'El conjunto de imágenes supera el máximo total de 35 MB. Reduce el tamaño de los archivos e inténtalo de nuevo.';
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, mixed> $servicio
+     *
+     * @return list<string>
+     */
+    private function galeriaActual(array $servicio): array
+    {
+        return galeria_servicio($servicio['galeria_json'] ?? null);
+    }
+
+    /**
+     * Conserva el orden y las eliminaciones enviados por el formulario, sin
+     * aceptar rutas que no pertenezcan a la galería actual del servicio.
+     *
+     * @param list<string> $actual
+     *
+     * @return list<string>
+     */
+    private function galeriaSolicitada(array $actual): array
+    {
+        if ($this->request->getPost('galeria_actual_presente') !== '1') {
+            return $actual;
+        }
+
+        $enviadas = $this->request->getPost('galeria_actual');
+        if (! is_array($enviadas)) {
+            return [];
+        }
+
+        $permitidas = array_flip($actual);
+        $resultado = [];
+        foreach ($enviadas as $ruta) {
+            if (! is_string($ruta) || ! isset($permitidas[$ruta]) || in_array($ruta, $resultado, true)) {
+                continue;
+            }
+            $resultado[] = $ruta;
+        }
+
+        return $resultado;
+    }
+
+    /**
+     * @param list<string> $rutas
+     */
+    private function jsonGaleria(array $rutas): string
+    {
+        $json = json_encode(array_values($rutas), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return $json === false ? '[]' : $json;
+    }
+
+    /**
+     * @param iterable<string> $rutas
+     */
+    private function eliminarGaleria(iterable $rutas): void
+    {
+        foreach ($rutas as $ruta) {
+            $this->imagenes()->eliminar($ruta);
+        }
     }
 
     private function imagenes(): CatalogoImagenes

@@ -548,29 +548,40 @@ section[id] {
 .catalogo-modal { align-items: center; display: flex; inset: 0; justify-content: center; padding: 1.25rem; position: fixed; z-index: 200; }
 .catalogo-modal[hidden] { display: none; }
 .catalogo-modal__backdrop { background: rgb(8 12 16 / 74%); inset: 0; position: absolute; }
-.catalogo-modal__dialog { background: #fff; border-radius: 20px; box-shadow: 0 30px 80px rgb(0 0 0 / 38%); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); max-height: 92vh; max-width: 980px; overflow: auto; position: relative; width: 100%; z-index: 1; }
+.catalogo-modal__dialog { background: #fff; border-radius: 20px; box-shadow: 0 30px 80px rgb(0 0 0 / 38%); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); grid-template-rows: minmax(0, 1fr); max-height: 92vh; max-width: 980px; min-width: 0; overflow: hidden; position: relative; width: 100%; z-index: 1; }
 .catalogo-modal__dialog.is-solo-imagen { display: block; max-width: 760px; }
-.catalogo-modal__media { align-items: center; background: #f2f8fc; display: flex; justify-content: center; min-height: 320px; padding: 1.6rem; position: relative; }
-.catalogo-modal__media img { border-radius: 10px; max-height: 72vh; max-width: 100%; object-fit: contain; }
-.catalogo-modal__media.is-horizontal img { height: auto; width: 100%; }
-.catalogo-modal__media.is-vertical img { max-height: 78vh; width: auto; }
+.catalogo-modal__media { align-items: center; background: #f2f8fc; display: flex; justify-content: center; min-height: 320px; min-width: 0; overflow: hidden; padding: 1.6rem; position: relative; }
+.catalogo-modal__stage { align-items: center; display: flex; justify-content: center; min-height: 0; min-width: 0; width: 100%; }
+.catalogo-modal__stage img { border-radius: 10px; max-height: 72vh; max-width: 100%; object-fit: contain; }
+.catalogo-modal__media.is-horizontal .catalogo-modal__stage img { height: auto; width: 100%; }
+.catalogo-modal__media.is-vertical .catalogo-modal__stage img { max-height: 78vh; width: auto; }
+.catalogo-modal__nav { align-items: center; background: rgb(255 255 255 / 94%); border: 1px solid #e2e8f0; border-radius: 50%; box-shadow: 0 4px 14px rgb(15 23 42 / 16%); color: var(--color-oscuro); cursor: pointer; display: inline-flex; height: 42px; justify-content: center; position: absolute; top: 50%; transform: translateY(-50%); width: 42px; z-index: 2; }
+.catalogo-modal__nav[hidden] { display: none; }
+.catalogo-modal__nav:hover { background: #9E001F; border-color: #9E001F; color: #fff; }
+.catalogo-modal__nav--prev { left: .7rem; }
+.catalogo-modal__nav--next { right: .7rem; }
+.catalogo-modal__controles { align-items: center; background: rgb(15 23 42 / 62%); border-radius: 999px; bottom: .8rem; display: flex; gap: .7rem; left: 50%; max-width: calc(100% - 1.6rem); padding: .4rem .8rem; position: absolute; transform: translateX(-50%); z-index: 2; }
+.catalogo-modal__controles[hidden] { display: none; }
+.catalogo-modal__dots { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; }
+.catalogo-modal__dot { background: rgb(255 255 255 / 55%); border: 0; border-radius: 50%; cursor: pointer; height: 9px; padding: 0; transition: background .15s ease, transform .15s ease; width: 9px; }
+.catalogo-modal__dot[aria-current="true"] { background: #fff; transform: scale(1.25); }
+.catalogo-modal__contador { color: #fff; font-size: .72rem; font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
 .catalogo-modal__etiqueta { background: rgb(255 255 255 / 94%); border-radius: 999px; box-shadow: 0 4px 14px rgb(15 23 42 / 18%); color: #9E001F; font-size: .68rem; font-weight: 800; left: 1rem; letter-spacing: .09em; max-width: calc(100% - 2rem); overflow: hidden; padding: .5rem .9rem; position: absolute; text-overflow: ellipsis; text-transform: uppercase; top: 1rem; white-space: nowrap; z-index: 2; }
 .catalogo-modal__etiqueta[hidden] { display: none; }
-.catalogo-modal__media > i { color: #2d6fa3; font-size: 4.2rem; opacity: .4; }
+.catalogo-modal__media > i,
+.catalogo-modal__stage > i { color: #2d6fa3; font-size: 4.2rem; opacity: .4; }
 .catalogo-modal__dialog.is-solo-imagen .catalogo-modal__media { min-height: min(70vh, 540px); }
-.catalogo-modal__info { align-content: start; display: grid; gap: .75rem; padding: 2rem 2rem 2.2rem; }
+.catalogo-modal__info { align-content: start; display: grid; gap: .75rem; min-height: 0; min-width: 0; overflow-y: auto; overflow-wrap: anywhere; padding: 2rem 2rem 2.2rem; word-break: break-word; }
 .catalogo-modal__numero { color: #9E001F; font-size: .7rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.catalogo-modal__info h2 { color: var(--color-oscuro); font-size: clamp(1.4rem, 2.5vw, 1.9rem); line-height: 1.2; margin: 0; }
-.catalogo-modal__descripcion { color: var(--color-texto); font-size: .93rem; line-height: 1.6; margin: 0; }
-.catalogo-modal__datos { display: grid; gap: .7rem 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: .25rem 0 0; }
-.catalogo-modal__dato { border-top: 1px solid #ededf0; padding-top: .6rem; }
-.catalogo-modal__dato dt { color: var(--color-texto-mutado); font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.catalogo-modal__dato dd { color: var(--color-oscuro); font-size: .9rem; font-weight: 600; margin: .2rem 0 0; }
-.catalogo-modal__detalles { display: grid; gap: .45rem; list-style: none; margin: .2rem 0 0; padding: 0; }
-.catalogo-modal__detalles li { color: var(--color-texto); font-size: .88rem; line-height: 1.5; padding-left: 1rem; position: relative; }
+.catalogo-modal__info h2 { color: var(--color-oscuro); font-size: clamp(1.4rem, 2.5vw, 1.9rem); line-height: 1.2; margin: 0; overflow-wrap: anywhere; word-break: break-word; }
+.catalogo-modal__descripcion { color: var(--color-texto); font-size: .93rem; line-height: 1.6; margin: 0; overflow-wrap: anywhere; white-space: pre-line; word-break: break-word; }
+.catalogo-modal__datos { display: grid; gap: .7rem 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: .25rem 0 0; min-width: 0; }
+.catalogo-modal__dato { border-top: 1px solid #ededf0; min-width: 0; padding-top: .6rem; }
+.catalogo-modal__dato dt { color: var(--color-texto-mutado); font-size: .68rem; font-weight: 700; letter-spacing: .08em; overflow-wrap: anywhere; text-transform: uppercase; word-break: break-word; }
+.catalogo-modal__dato dd { color: var(--color-oscuro); font-size: .9rem; font-weight: 600; margin: .2rem 0 0; overflow-wrap: anywhere; word-break: break-word; }
+.catalogo-modal__detalles { display: grid; gap: .45rem; list-style: none; margin: .2rem 0 0; min-width: 0; padding: 0; }
+.catalogo-modal__detalles li { color: var(--color-texto); font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; padding-left: 1rem; position: relative; word-break: break-word; }
 .catalogo-modal__detalles li::before { background: #9E001F; border-radius: 50%; content: ""; height: 5px; left: 0; position: absolute; top: .5em; width: 5px; }
-.catalogo-modal__galeria { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .35rem; }
-.catalogo-modal__galeria img { background: #f4f8fb; border: 1px solid #e6e6e9; border-radius: 8px; height: 76px; object-fit: contain; padding: 4px; width: 76px; }
 .catalogo-modal__cerrar { align-items: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 50%; color: var(--color-oscuro); cursor: pointer; display: inline-flex; height: 38px; justify-content: center; position: absolute; right: .8rem; top: .8rem; width: 38px; z-index: 3; }
 .catalogo-modal__cerrar:hover { background: #9E001F; border-color: #9E001F; color: #fff; }
 body.catalogo-modal-abierto { overflow: hidden; }
@@ -621,9 +632,9 @@ body.catalogo-modal-abierto { overflow: hidden; }
     .catalogo-card__pie { align-items: flex-start; flex-direction: column; padding: 1rem 1.25rem; }
     .catalogo-card__boton { justify-content: center; width: 100%; }
     .catalogo-modal { padding: .8rem; }
-    .catalogo-modal__dialog { grid-template-columns: 1fr; max-height: 94vh; }
+    .catalogo-modal__dialog { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); max-height: 94vh; }
     .catalogo-modal__media { min-height: 220px; padding: 1rem; }
-    .catalogo-modal__media img { max-height: 52vh; }
+    .catalogo-modal__stage img { max-height: 52vh; }
     .catalogo-modal__info { padding: 1.4rem 1.3rem 1.7rem; }
     .catalogo-modal__datos { grid-template-columns: 1fr; }
     .panel-claro, .panel-oscuro, .condiciones { padding: 1.25rem; }

@@ -51,6 +51,26 @@ $orientacionActual = strtolower(trim($valor('formato')));
 if (! in_array($orientacionActual, ['horizontal', 'vertical'], true)) {
     $orientacionActual = '';
 }
+$maxAdicionales = 5;
+$galeriaActual = $servicio === null ? [] : galeria_servicio($servicio['galeria_json'] ?? null);
+if (old('galeria_actual_presente') === '1') {
+    $enviadas = old('galeria_actual');
+    $enviadas = is_array($enviadas) ? $enviadas : [];
+    $permitidas = array_flip($galeriaActual);
+    $filtradas = [];
+    foreach ($enviadas as $ruta) {
+        if (is_scalar($ruta) && isset($permitidas[(string) $ruta]) && ! in_array((string) $ruta, $filtradas, true)) {
+            $filtradas[] = (string) $ruta;
+        }
+    }
+    $galeriaActual = $filtradas;
+}
+$nombreArchivo = static function (string $ruta): string {
+    $limpia = str_replace('\\', '/', $ruta);
+    $nombre = basename($limpia);
+
+    return $nombre !== '' ? $nombre : 'Imagen adicional';
+};
 ?>
 <div class="page-heading">
     <div>
@@ -117,7 +137,7 @@ if (! in_array($orientacionActual, ['horizontal', 'vertical'], true)) {
                 <span>Visible en la web pública</span>
             </label>
             <div class="form-field full">
-                <span class="service-image-title">Imagen principal <small>(JPG, PNG o WebP; máximo 5 MB)</small></span>
+                <span class="service-image-title">Imagen principal <small>(JPG, PNG o WebP; máximo 10 MB)</small></span>
                 <input class="visually-hidden" id="imagen" name="imagen" type="file" accept="image/jpeg,image/png,image/webp">
                 <input type="hidden" name="eliminar_imagen" id="eliminar-imagen" value="0">
 
@@ -127,7 +147,7 @@ if (! in_array($orientacionActual, ['horizontal', 'vertical'], true)) {
                     </span>
                     <div class="service-image-empty__info">
                         <strong>Sin imagen seleccionada</strong>
-                        <span>JPG, PNG o WebP · máximo 5 MB</span>
+                        <span>JPG, PNG o WebP · máximo 10 MB</span>
                     </div>
                     <label class="service-image-action service-image-btn" for="imagen">Elegir imagen</label>
                 </div>
@@ -161,6 +181,50 @@ if (! in_array($orientacionActual, ['horizontal', 'vertical'], true)) {
                     La imagen actual se eliminará del registro y del servidor al guardar.
                     <button type="button" id="service-image-undo">Deshacer</button>
                 </p>
+            </div>
+
+            <div class="form-field full service-gallery-field" id="service-gallery-field">
+                <span class="service-image-title">Imágenes adicionales <small>(opcional · hasta <?= $maxAdicionales ?>; JPG, PNG o WebP de máximo 10 MB cada una)</small></span>
+                <input class="visually-hidden" id="imagenes_adicionales" name="imagenes_adicionales[]" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+                <input type="hidden" name="galeria_actual_presente" value="1">
+
+                <div class="service-gallery-empty" id="service-gallery-empty" <?= $galeriaActual !== [] ? 'hidden' : '' ?>>
+                    <span class="service-image-empty__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 2-2 5 5"/></svg>
+                    </span>
+                    <div class="service-image-empty__info">
+                        <strong>Sin imágenes adicionales</strong>
+                        <span>Puedes agregar hasta <?= $maxAdicionales ?> fotos más del modelo.</span>
+                    </div>
+                    <label class="service-image-action service-image-btn" for="imagenes_adicionales">Elegir imágenes</label>
+                </div>
+
+                <div class="service-gallery-list" id="service-gallery-list" <?= $galeriaActual === [] ? 'hidden' : '' ?>>
+                    <?php foreach ($galeriaActual as $rutaGaleria): ?>
+                        <div class="service-gallery-item" data-existing="1">
+                            <img class="service-gallery-item__thumb" src="<?= esc(imagen_url($rutaGaleria), 'attr') ?>" alt="Imagen adicional del modelo">
+                            <div class="service-gallery-item__info">
+                                <strong><?= esc($nombreArchivo($rutaGaleria)) ?></strong>
+                                <span>Imagen guardada</span>
+                            </div>
+                            <input type="hidden" name="galeria_actual[]" value="<?= esc($rutaGaleria, 'attr') ?>">
+                            <button class="service-image-action service-image-action--remove" type="button" data-gallery-remove>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+                                Quitar
+                            </button>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <div class="service-gallery-actions" id="service-gallery-actions" <?= $galeriaActual === [] ? 'hidden' : '' ?>>
+                    <label class="service-image-action service-image-action--add" for="imagenes_adicionales">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                        Agregar imágenes
+                    </label>
+                    <span class="service-gallery-count" id="service-gallery-count"></span>
+                </div>
+
+                <p class="service-image-note" id="service-gallery-note" hidden></p>
             </div>
         </div>
 
@@ -293,6 +357,151 @@ if (! in_array($orientacionActual, ['horizontal', 'vertical'], true)) {
     });
 
     deshacer?.addEventListener('click', mostrarExistente);
+})();
+</script>
+<script>
+(() => {
+    const input = document.getElementById('imagenes_adicionales');
+    const lista = document.getElementById('service-gallery-list');
+    const vacio = document.getElementById('service-gallery-empty');
+    const contador = document.getElementById('service-gallery-count');
+    const acciones = document.getElementById('service-gallery-actions');
+    const nota = document.getElementById('service-gallery-note');
+    if (!input || !lista) {
+        return;
+    }
+
+    const MAX = <?= (int) $maxAdicionales ?>;
+    const MAX_BYTES = 10 * 1024 * 1024;
+    const TIPOS = ['image/jpeg', 'image/png', 'image/webp'];
+    let nuevos = [];
+    const urls = new Map();
+
+    const existentes = () => lista.querySelectorAll('[data-existing="1"]').length;
+    const total = () => existentes() + nuevos.length;
+
+    const formatearPeso = (bytes) => bytes >= 1048576
+        ? (bytes / 1048576).toFixed(1) + ' MB'
+        : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+
+    const mostrarNota = (texto) => {
+        if (!nota) {
+            return;
+        }
+        nota.textContent = texto || '';
+        nota.hidden = !texto;
+    };
+
+    const actualizarEstado = () => {
+        if (vacio) vacio.hidden = total() > 0;
+        lista.hidden = total() === 0;
+        if (acciones) acciones.hidden = total() === 0;
+        if (contador) {
+            contador.textContent = total() + ' de ' + MAX + ' imágenes adicionales';
+        }
+    };
+
+    const revocar = () => {
+        urls.forEach((url) => URL.revokeObjectURL(url));
+        urls.clear();
+    };
+
+    const renderNuevos = () => {
+        lista.querySelectorAll('[data-existing="0"]').forEach((elemento) => elemento.remove());
+        revocar();
+        nuevos.forEach((archivo, indice) => {
+            const url = URL.createObjectURL(archivo);
+            urls.set(indice, url);
+
+            const item = document.createElement('div');
+            item.className = 'service-gallery-item';
+            item.dataset.existing = '0';
+
+            const img = document.createElement('img');
+            img.className = 'service-gallery-item__thumb';
+            img.src = url;
+            img.alt = 'Vista previa de ' + archivo.name;
+
+            const info = document.createElement('div');
+            info.className = 'service-gallery-item__info';
+            const nombre = document.createElement('strong');
+            nombre.textContent = archivo.name;
+            const meta = document.createElement('span');
+            meta.textContent = 'Nueva · ' + formatearPeso(archivo.size);
+            info.append(nombre, meta);
+
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.className = 'service-image-action service-image-action--remove';
+            boton.dataset.galleryRemove = '';
+            boton.dataset.nuevo = String(indice);
+            boton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Quitar';
+
+            item.append(img, info, boton);
+            lista.append(item);
+        });
+        actualizarEstado();
+    };
+
+    const sincronizar = () => {
+        const transferencia = new DataTransfer();
+        nuevos.forEach((archivo) => transferencia.items.add(archivo));
+        input.files = transferencia.files;
+    };
+
+    input.addEventListener('change', () => {
+        const seleccion = Array.from(input.files || []);
+        const mapa = new Map(nuevos.map((archivo) => [archivo.name + '|' + archivo.size + '|' + archivo.lastModified, archivo]));
+        let error = '';
+
+        for (const archivo of seleccion) {
+            if (!TIPOS.includes(archivo.type)) {
+                error = 'Solo se permiten imágenes JPG, PNG o WebP.';
+                continue;
+            }
+            if (archivo.size > MAX_BYTES) {
+                error = 'La imagen «' + archivo.name + '» supera el máximo de 10 MB.';
+                continue;
+            }
+            mapa.set(archivo.name + '|' + archivo.size + '|' + archivo.lastModified, archivo);
+        }
+
+        nuevos = Array.from(mapa.values());
+        if (existentes() + nuevos.length > MAX) {
+            nuevos = nuevos.slice(0, Math.max(0, MAX - existentes()));
+            error = 'Puedes guardar hasta ' + MAX + ' imágenes adicionales por servicio.';
+        }
+
+        renderNuevos();
+        sincronizar();
+        mostrarNota(error);
+    });
+
+    lista.addEventListener('click', (evento) => {
+        const boton = evento.target.closest('[data-gallery-remove]');
+        if (!boton) {
+            return;
+        }
+
+        const item = boton.closest('.service-gallery-item');
+        if (!item) {
+            return;
+        }
+
+        if (item.dataset.existing === '1') {
+            item.remove();
+            mostrarNota('La imagen se quitará del servicio al guardar.');
+        } else {
+            const indice = Number(boton.dataset.nuevo);
+            nuevos.splice(indice, 1);
+            renderNuevos();
+            sincronizar();
+            mostrarNota('');
+        }
+        actualizarEstado();
+    });
+
+    actualizarEstado();
 })();
 </script>
 <?= $this->endSection() ?>

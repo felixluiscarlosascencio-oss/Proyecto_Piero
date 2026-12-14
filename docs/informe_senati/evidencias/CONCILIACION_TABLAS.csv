@@ -1,0 +1,17 @@
+﻿tabla;sqlite_snapshot_pre_migracion;sqlite_actual;mysql_principal;mysql_test;en_principal;en_test
+ajuste_alumnos;0;0;0;0;si;si
+alumnos;0;0;0;0;si;si
+contrato_abonos;;;;0;no;si
+contrato_ajustes;1;1;0;0;si;si
+contrato_etapas;10;10;5;0;si;si
+contratos;2;2;1;0;si;si
+documentos_secuencia;4;4;4;4;si;si
+eventos_comerciales;19;19;7;0;si;si
+migrations;25;25;26;27;si;si
+notificaciones;124;124;8;0;si;si
+personal;0;0;0;0;si;si
+portafolios;3;3;3;3;si;si
+servicios;6;6;6;6;si;si
+solicitudes_admin;2;2;0;0;si;si
+solicitudes_cotizacion;10;10;3;0;si;si
+usuarios;1;1;2;1;si;si

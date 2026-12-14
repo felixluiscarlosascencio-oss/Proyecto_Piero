@@ -64,10 +64,15 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->post('servicios/(:num)', 'ServicioAdminController::actualizar/$1', ['filter' => 'auth:admin']);
     $routes->post('servicios/(:num)/eliminar', 'ServicioAdminController::eliminar/$1', ['filter' => 'auth:admin']);
 
-    $routes->get('contratos', 'ContratoController::index');
-    $routes->get('contratos/(:num)', 'ContratoController::editar/$1');
-    $routes->get('contratos/(:num)/pdf', 'ContratoController::descargarPdf/$1');
-    $routes->post('contratos/(:num)/cambios', 'ContratoController::registrarCambio/$1');
-    $routes->post('contratos/(:num)/etapas', 'ContratoController::actualizarEtapa/$1');
-    $routes->post('contratos/(:num)/alumnos/(:num)', 'ContratoController::actualizarAlumno/$1/$2');
+    $routes->get('contratos', 'ContratoController::index', ['filter' => 'auth:contratos.ver']);
+    $routes->get('contratos/(:num)', 'ContratoController::editar/$1', ['filter' => 'auth:contratos.ver']);
+    $routes->get('contratos/(:num)/pdf', 'ContratoController::descargarPdf/$1', ['filter' => 'auth:contratos.ver']);
+    $routes->get('contratos/(:num)/adendas/(:num)/pdf', 'ContratoController::descargarAdendaPdf/$1/$2', ['filter' => 'auth:contratos.ver']);
+    $routes->post('contratos/(:num)/cambios', 'ContratoController::registrarCambio/$1', ['filter' => 'auth:contratos.editar']);
+    $routes->post('contratos/(:num)/etapas', 'ContratoController::actualizarEtapa/$1', ['filter' => 'auth:contratos.editar']);
+    $routes->post('contratos/(:num)/alumnos/(:num)', 'ContratoController::actualizarAlumno/$1/$2', ['filter' => 'auth:contratos.editar']);
+    $routes->get('contratos/(:num)/abonos', 'AbonoController::index/$1', ['filter' => 'auth:abonos.ver']);
+    $routes->post('contratos/(:num)/abonos', 'AbonoController::store/$1', ['filter' => 'auth:abonos.registrar']);
+    $routes->post('contratos/(:num)/abonos/(:num)/anular', 'AbonoController::anular/$1/$2', ['filter' => 'auth:abonos.corregir']);
+    $routes->post('contratos/(:num)/abonos/(:num)/corregir', 'AbonoController::corregir/$1/$2', ['filter' => 'auth:abonos.corregir']);
 });
