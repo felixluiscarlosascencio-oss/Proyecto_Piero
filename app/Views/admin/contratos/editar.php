@@ -1,31 +1,189 @@
 <?= $this->extend('layouts/admin') ?>
-<?php $codigoContrato = (string) ($contrato['codigo'] ?: ($contrato['numero_contrato'] ?: '#' . $contrato['id'])); ?>
+<?php
+$codigoContrato = (string) ($contrato['codigo'] ?: ($contrato['numero_contrato'] ?: '#' . $contrato['id']));
+$puedeCrearAjustes = \App\Libraries\AdminAccess::can('contratos.editar');
+$puedeEditarEtapas = \App\Libraries\AdminAccess::can('contratos.editar');
+$puedeVerEconomico = \App\Libraries\AdminAccess::can('abonos.ver');
+$estaCerrado = $estaCerrado ?? false;
+$condicionesCierre = $condicionesCierre ?? [];
+$puedeCerrar = $puedeCerrar ?? \App\Libraries\AdminAccess::can('contratos.cerrar');
+$puedeCerrarAhora = $puedeCerrarAhora ?? false;
+$cerradoPor = $cerradoPor ?? null;
+$abonosDisponibles = $abonosDisponibles ?? true;
+$cierreDisponible = $cierreDisponible ?? true;
+
+$tabs = [
+    'resumen'   => 'Resumen',
+    'documento' => 'Documento original',
+    'abonos'    => 'Abonos y saldos',
+    'avance'    => 'Avance operativo',
+    'adendas'   => 'Adendas',
+];
+$tabActiva = is_string($_GET['tab'] ?? null) ? (string) $_GET['tab'] : 'resumen';
+if (! array_key_exists($tabActiva, $tabs)) {
+    $tabActiva = 'resumen';
+}
+
+$saldoActual = (float) ($saldoVigente ?? 0);
+$resumen = $resumen ?? [];
+$cantidadInicial = (int) ($resumen['cantidad_inicial'] ?? $contrato['cant_alumnos_inicial'] ?? 0);
+$cantidadVigente = (int) ($resumen['cantidad_vigente'] ?? $cantidadInicial);
+$precioUnitario = (float) ($resumen['precio_unitario'] ?? $precioBaseAlumno ?? 0);
+$etapasCompletadas = count(array_filter($etapas, static fn ($etapa) => $etapa['estado'] === 'completada'));
+$totalEtapas = count($etapas);
+?>
 <?= $this->section('titulo') ?>Contrato <?= esc($codigoContrato) ?><?= $this->endSection() ?>
 <?= $this->section('contenido') ?>
-<?php $puedeCrearAjustes = \App\Libraries\AdminAccess::can('contratos.editar'); ?>
-<?php $puedeEditarEtapas = \App\Libraries\AdminAccess::can('contratos.editar'); ?>
 <div class="page-heading contract-heading">
     <div>
         <a class="back-link" href="<?= base_url('admin/contratos') ?>">&larr; Volver a contratos</a>
         <h1>Contrato <?= esc($codigoContrato) ?></h1>
-        <p>Estado: <?= esc($contrato['estado_contrato'] ?? 'Activo') ?> · Documento original inmutable</p>
+        <p class="contract-heading-line">
+            <span class="status <?= $estaCerrado ? 'status-vencida' : 'status-aceptada' ?>"><?= esc($contrato['estado_contrato'] ?? 'Activo') ?></span>
+            <span><strong>Institución:</strong> <?= esc($contrato['nombre_colegio'] ?: 'Sin especificar') ?></span>
+            <span><strong>Grado/sección:</strong> <?= esc($contrato['nombre_seccion'] ?: 'Sin especificar') ?></span>
+            <span><strong>Alumnos vigentes:</strong> <?= esc($cantidadVigente) ?></span>
+        </p>
     </div>
-    <a class="button primary" href="<?= base_url('admin/contratos/' . $contrato['id'] . '/pdf') ?>">Descargar contrato PDF</a>
+    <a class="button primary" href="<?= base_url('admin/contratos/' . $contrato['id'] . '/pdf') ?>">Descargar PDF original</a>
 </div>
 
 <?php if ($mensaje = session()->getFlashdata('mensaje')): ?><div class="alert success"><?= esc($mensaje) ?></div><?php endif; ?>
 <?php if ($error = session()->getFlashdata('error')): ?><div class="alert error"><?= esc($error) ?></div><?php endif; ?>
 
-<?php if (\App\Libraries\AdminAccess::isAdmin() && $costoInternoEstimado !== null): ?>
-    <section class="panel internal-cost-summary">
-        <h2>Costo interno estimado del contrato</h2>
-        <p>S/ <?= number_format((float) $costoInternoEstimado, 2) ?> para los servicios vinculados al catálogo y la cantidad inicial de alumnos.</p>
-        <small>Dato exclusivo de administración; no forma parte del precio ni altera el documento firmado.</small>
-    </section>
+<?php if ($estaCerrado): ?>
+    <div class="alert success contract-closed-banner">
+        <strong>Contrato finalizado.</strong> El historial se conserva completo y las modificaciones están bloqueadas.
+        <?php if (! empty($contrato['cerrado_en'])): ?>
+            · <?= esc(date('d/m/Y H:i', strtotime($contrato['cerrado_en']))) ?>
+        <?php endif; ?>
+        <?php if (! empty($cerradoPor['nombre']) || ! empty($cerradoPor['usuario'])): ?>
+            · <?= esc($cerradoPor['nombre'] ?? $cerradoPor['usuario']) ?>
+        <?php endif; ?>
+    </div>
 <?php endif; ?>
 
-<section class="panel contract-panel">
+<nav class="contract-tabs" role="tablist" aria-label="Secciones del contrato">
+    <?php foreach ($tabs as $clave => $etiqueta): ?>
+        <button
+            type="button"
+            role="tab"
+            id="tab-<?= esc($clave) ?>"
+            class="contract-tab<?= $tabActiva === $clave ? ' is-active' : '' ?>"
+            data-contract-tab="<?= esc($clave) ?>"
+            aria-controls="panel-<?= esc($clave) ?>"
+            aria-selected="<?= $tabActiva === $clave ? 'true' : 'false' ?>"
+            tabindex="<?= $tabActiva === $clave ? '0' : '-1' ?>"
+        ><?= esc($etiqueta) ?></button>
+    <?php endforeach; ?>
+</nav>
+
+<!-- ============ RESUMEN ============ -->
+<section id="panel-resumen" class="panel contract-panel" role="tabpanel" aria-labelledby="tab-resumen" data-contract-panel="resumen"<?= $tabActiva === 'resumen' ? '' : ' hidden' ?>>
+    <h2>Resumen del contrato</h2>
+    <p>Datos vigentes del contrato. El documento original no se modifica por adendas ni abonos.</p>
+
+    <dl class="quote-details contract-details">
+        <div><dt>Persona encargada vigente</dt><dd><?= esc(($personaVigente['persona_encargada'] ?? '') ?: 'Sin especificar') ?></dd></div>
+        <div><dt>Teléfono / WhatsApp vigente</dt><dd><?= esc(($personaVigente['telefono_contacto'] ?? '') ?: 'Sin especificar') ?></dd></div>
+        <div><dt>Cantidad inicial de alumnos</dt><dd><?= esc($cantidadInicial) ?></dd></div>
+        <div><dt>Cantidad vigente de alumnos</dt><dd><strong><?= esc($cantidadVigente) ?></strong></dd></div>
+        <div><dt>Precio unitario acordado</dt><dd>S/ <?= number_format($precioUnitario, 2) ?></dd></div>
+        <div><dt>Importe original</dt><dd>S/ <?= number_format((float) ($contrato['monto_total'] ?? 0), 2) ?></dd></div>
+        <div><dt>Impacto de adendas</dt><dd>S/ <?= number_format((float) ($resumen['total_ajustes'] ?? 0), 2) ?></dd></div>
+        <div><dt>Importe vigente</dt><dd><strong>S/ <?= number_format((float) ($montoVigente ?? $contrato['monto_total'] ?? 0), 2) ?></strong></dd></div>
+    </dl>
+
+    <?php if ($puedeVerEconomico): ?>
+        <h3>Avance económico</h3>
+        <?php
+        $montoVigenteEco = max(0.0, (float) ($resumen['monto_vigente'] ?? 0));
+        $abonadoEco = (float) ($resumen['abonado'] ?? 0);
+        $porcentajeEco = $montoVigenteEco > 0 ? min(100, round(($abonadoEco / $montoVigenteEco) * 100, 1)) : 0;
+        ?>
+        <div class="contract-progress" role="img" aria-label="Avance económico <?= esc($porcentajeEco) ?> por ciento">
+            <span style="width: <?= esc($porcentajeEco) ?>%"></span>
+        </div>
+        <dl class="quote-details contract-details contract-economics">
+            <div><dt>Total abonado</dt><dd>S/ <?= number_format($abonadoEco, 2) ?></dd></div>
+            <div>
+                <dt>Saldo pendiente</dt>
+                <dd>
+                    <?php if ($saldoActual < 0): ?>
+                        <strong>S/ <?= number_format(abs($saldoActual), 2) ?> a favor (excedente)</strong>
+                    <?php elseif ($saldoActual === 0.0): ?>
+                        <strong>S/ 0.00 · sin saldo pendiente</strong>
+                    <?php else: ?>
+                        <strong>S/ <?= number_format($saldoActual, 2) ?></strong>
+                    <?php endif; ?>
+                </dd>
+            </div>
+            <div><dt>Avance económico</dt><dd><strong><?= number_format($porcentajeEco, 1) ?> %</strong></dd></div>
+            <div>
+                <dt>Umbral informativo 50 %</dt>
+                <dd>
+                    <?php if (! empty($resumen['cumple_50'])): ?>
+                        Cumplido · umbral S/ <?= number_format((float) ($resumen['umbral_50'] ?? 0), 2) ?>
+                    <?php else: ?>
+                        Faltan S/ <?= number_format(max(0, (float) ($resumen['umbral_50'] ?? 0) - $abonadoEco), 2) ?>
+                        para S/ <?= number_format((float) ($resumen['umbral_50'] ?? 0), 2) ?>
+                    <?php endif; ?>
+                </dd>
+            </div>
+        </dl>
+        <small>Importe vigente = importe original + adendas válidas. Saldo = importe vigente − abonos válidos. El 50 % es informativo y no bloquea etapas.</small>
+    <?php endif; ?>
+
+    <h3>Avance operativo</h3>
+    <p class="stage-summary"><?= $etapasCompletadas ?>/<?= $totalEtapas ?> etapas completadas<?= $totalEtapas > 0 && $etapasCompletadas === $totalEtapas ? ' · Fin operativo' : '' ?></p>
+    <div class="contract-progress" role="img" aria-label="Avance operativo <?= $totalEtapas > 0 ? (int) round(($etapasCompletadas / $totalEtapas) * 100) : 0 ?> por ciento">
+        <span style="width: <?= $totalEtapas > 0 ? (int) round(($etapasCompletadas / $totalEtapas) * 100) : 0 ?>%"></span>
+    </div>
+    <p><small>El 100 % operativo no finaliza el contrato por sí solo. El cierre requiere saldo cero y las cinco etapas completadas.</small></p>
+
+    <section class="contract-close-panel" id="cierre">
+        <div class="panel-section-heading">
+            <div>
+                <h3>Condiciones de cierre</h3>
+                <p>Se verifican nuevamente en el servidor antes de finalizar.</p>
+            </div>
+        </div>
+
+        <ul class="close-conditions">
+            <?php foreach ($condicionesCierre as $condicion): ?>
+                <li class="<?= ! empty($condicion['ok']) ? 'is-ok' : 'is-missing' ?>">
+                    <span class="close-mark" aria-hidden="true"><?= ! empty($condicion['ok']) ? '✓' : '!' ?></span>
+                    <div>
+                        <strong><?= esc($condicion['label'] ?? '') ?></strong>
+                        <small><?= esc($condicion['detalle'] ?? '') ?></small>
+                    </div>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+
+        <?php if ($estaCerrado): ?>
+            <p class="close-state"><strong>Contrato finalizado.</strong> No se permiten nuevos abonos, anulaciones, adendas, reaperturas de etapas ni modificaciones directas.</p>
+            <?php if (! empty($contrato['cierre_observacion'])): ?>
+                <p><small>Observación de cierre: <?= esc($contrato['cierre_observacion']) ?></small></p>
+            <?php endif; ?>
+        <?php elseif (! $cierreDisponible): ?>
+            <button type="button" class="button primary" disabled>Finalizar contrato</button>
+            <p class="close-state">La base de datos requiere actualización para habilitar el cierre contractual. No se ha modificado el contrato.</p>
+        <?php elseif (! $puedeCerrar): ?>
+            <p class="close-state">No tienes permiso para finalizar contratos. Un usuario autorizado debe completar el cierre.</p>
+        <?php elseif ($puedeCerrarAhora): ?>
+            <button type="button" class="button primary" data-open-dialog="cierre-dialog">Finalizar contrato</button>
+        <?php else: ?>
+            <button type="button" class="button primary" disabled>Finalizar contrato</button>
+            <p class="close-state">Completa las condiciones obligatorias para habilitar el cierre.</p>
+        <?php endif; ?>
+    </section>
+</section>
+
+<!-- ============ DOCUMENTO ORIGINAL ============ -->
+<section id="panel-documento" class="panel contract-panel" role="tabpanel" aria-labelledby="tab-documento" data-contract-panel="documento"<?= $tabActiva === 'documento' ? '' : ' hidden' ?>>
     <h2>Documento original</h2>
+    <p>Condiciones registradas al generar el contrato. No se modifican por abonos ni adendas.</p>
     <dl class="quote-details contract-details">
         <div><dt>Institución</dt><dd><?= esc($contrato['nombre_colegio'] ?? 'Sin especificar') ?></dd></div>
         <div><dt>Promoción / sección</dt><dd><?= esc($contrato['nombre_seccion'] ?? 'Sin especificar') ?></dd></div>
@@ -50,58 +208,13 @@
     <?php foreach ($contrato['cuadros'] as $cuadro): ?><p><?= esc($cuadro['detalle'] ?? '') ?> · Cantidad: <?= esc($cuadro['cantidad'] ?? 0) ?></p><?php endforeach; ?>
 </section>
 
-<section class="panel contract-panel">
-    <h2>Datos vigentes</h2>
-    <?php
-    $saldoActual = (float) ($saldoVigente ?? 0);
-    $resumen = $resumen ?? [];
-    $cantidadInicial = (int) ($resumen['cantidad_inicial'] ?? $contrato['cant_alumnos_inicial'] ?? 0);
-    $cantidadVigente = (int) ($resumen['cantidad_vigente'] ?? $cantidadInicial);
-    $precioUnitario = (float) ($resumen['precio_unitario'] ?? $precioBaseAlumno ?? 0);
-    ?>
-    <dl class="quote-details contract-details">
-        <div><dt>Persona encargada vigente</dt><dd><?= esc(($personaVigente['persona_encargada'] ?? '') ?: 'Sin especificar') ?></dd></div>
-        <div><dt>Teléfono / WhatsApp vigente</dt><dd><?= esc(($personaVigente['telefono_contacto'] ?? '') ?: 'Sin especificar') ?></dd></div>
-        <div><dt>Alumnos iniciales</dt><dd><?= esc($cantidadInicial) ?></dd></div>
-        <div><dt>Alumnos vigentes</dt><dd><strong><?= esc($cantidadVigente) ?></strong></dd></div>
-        <div><dt>Precio unitario acordado</dt><dd>S/ <?= number_format($precioUnitario, 2) ?></dd></div>
-        <div><dt>Monto original</dt><dd>S/ <?= number_format((float) ($contrato['monto_total'] ?? 0), 2) ?></dd></div>
-        <div><dt>Monto vigente</dt><dd><strong>S/ <?= number_format((float) ($montoVigente ?? $contrato['monto_total'] ?? 0), 2) ?></strong></dd></div>
-        <div><dt>Total abonado</dt><dd>S/ <?= number_format((float) ($resumen['abonado'] ?? $montoPagado ?? 0), 2) ?></dd></div>
-        <div>
-            <dt>Saldo vigente</dt>
-            <dd>
-                <?php if ($saldoActual < 0): ?>
-                    <strong>S/ <?= number_format(abs($saldoActual), 2) ?> a favor (excedente)</strong>
-                <?php elseif ($saldoActual === 0.0): ?>
-                    <strong>S/ 0.00 · sin saldo pendiente</strong>
-                <?php else: ?>
-                    <strong>S/ <?= number_format($saldoActual, 2) ?></strong>
-                <?php endif; ?>
-            </dd>
-        </div>
-        <div>
-            <dt>Avance del 50 %</dt>
-            <dd>
-                <?php if (! empty($resumen['cumple_50'])): ?>
-                    <strong>Cumplido</strong> · umbral S/ <?= number_format((float) ($resumen['umbral_50'] ?? 0), 2) ?>
-                <?php else: ?>
-                    Faltan S/ <?= number_format(max(0, (float) ($resumen['umbral_50'] ?? 0) - (float) ($resumen['abonado'] ?? 0)), 2) ?>
-                    para el umbral de S/ <?= number_format((float) ($resumen['umbral_50'] ?? 0), 2) ?>
-                <?php endif; ?>
-            </dd>
-        </div>
-    </dl>
-    <small>Monto vigente = monto original + suma de adendas. Saldo = monto vigente − abonos válidos. El 50 % acumulado es un indicador posterior a las sesiones fotográficas y no bloquea etapas. El saldo restante se paga contraentrega.</small>
-</section>
+<!-- ============ ABONOS ============ -->
+<div id="panel-abonos" role="tabpanel" aria-labelledby="tab-abonos" data-contract-panel="abonos"<?= $tabActiva === 'abonos' ? '' : ' hidden' ?>>
+    <?= $this->include('admin/contratos/_abonos') ?>
+</div>
 
-<?= $this->include('admin/contratos/_abonos') ?>
-
-<?php
-$etapasCompletadas = count(array_filter($etapas, static fn ($etapa) => $etapa['estado'] === 'completada'));
-$totalEtapas = count($etapas);
-?>
-<section class="panel contract-panel">
+<!-- ============ AVANCE OPERATIVO ============ -->
+<section id="panel-avance" class="panel contract-panel" role="tabpanel" aria-labelledby="tab-avance" data-contract-panel="avance"<?= $tabActiva === 'avance' ? '' : ' hidden' ?>>
     <h2>Avance operativo</h2>
     <p class="stage-summary"><?= $etapasCompletadas ?>/<?= $totalEtapas ?> etapas completadas<?= $totalEtapas > 0 && $etapasCompletadas === $totalEtapas ? ' · Fin operativo' : '' ?></p>
     <div class="stage-list">
@@ -117,7 +230,7 @@ $totalEtapas = count($etapas);
                     <span class="status stage-status-<?= esc($estadoEtapa) ?>"><?= esc($estadoEtapa === 'completada' ? 'Completada' : ($estadoEtapa === 'en_proceso' ? 'En proceso' : 'Pendiente')) ?></span>
                     <?php if (! empty($etapa['completado_en'])): ?><small><?= esc(date('d/m/Y H:i', strtotime($etapa['completado_en']))) ?></small><?php endif; ?>
                 </div>
-                <?php if ($puedeEditarEtapas): ?>
+                <?php if ($puedeEditarEtapas && ! $estaCerrado): ?>
                     <?php if ($estadoEtapa === 'completada'): ?>
                         <?php if ($esEntrega && (! empty($etapa['evidencia_url']) || ! empty($etapa['notas']))): ?>
                             <div class="stage-delivery">
@@ -125,14 +238,16 @@ $totalEtapas = count($etapas);
                                 <?php if (! empty($etapa['notas'])): ?><span><?= esc($etapa['notas']) ?></span><?php endif; ?>
                             </div>
                         <?php endif; ?>
-                        <form class="stage-actions" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/etapas') ?>" method="post">
+                        <form class="stage-actions" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/etapas?tab=avance') ?>" method="post">
                             <?= csrf_field() ?>
+                            <input type="hidden" name="tab" value="avance">
                             <input type="hidden" name="etapa" value="<?= esc($codigoEtapa) ?>">
                             <button class="button secondary compact" type="submit" name="accion" value="reabrir">Reabrir</button>
                         </form>
                     <?php else: ?>
-                        <form class="stage-actions" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/etapas') ?>" method="post">
+                        <form class="stage-actions" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/etapas?tab=avance') ?>" method="post">
                             <?= csrf_field() ?>
+                            <input type="hidden" name="tab" value="avance">
                             <input type="hidden" name="etapa" value="<?= esc($codigoEtapa) ?>">
                             <?php if ($esEntrega): ?>
                                 <input name="evidencia_url" type="url" maxlength="500" placeholder="Enlace de Drive" value="<?= esc($etapa['evidencia_url'] ?? '') ?>">
@@ -150,9 +265,18 @@ $totalEtapas = count($etapas);
     </div>
 </section>
 
-<section class="panel contract-panel">
-    <h2>Adendas / ajustes de contrato</h2>
-    <p>Las modificaciones posteriores se registran aquí sin sobrescribir los datos del documento original.</p>
+<!-- ============ ADENDAS ============ -->
+<section id="panel-adendas" class="panel contract-panel" role="tabpanel" aria-labelledby="tab-adendas" data-contract-panel="adendas"<?= $tabActiva === 'adendas' ? '' : ' hidden' ?>>
+    <div class="panel-section-heading">
+        <div>
+            <h2>Adendas / ajustes de contrato</h2>
+            <p>Las modificaciones posteriores se registran aquí sin sobrescribir el documento original.</p>
+        </div>
+        <?php if ($puedeCrearAjustes && ! $estaCerrado): ?>
+            <button type="button" class="button primary" data-open-dialog="adenda-dialog">Nueva adenda</button>
+        <?php endif; ?>
+    </div>
+
     <?php if ($ajustes === []): ?>
         <p>No se han registrado adendas.</p>
     <?php else: ?>
@@ -215,11 +339,78 @@ $totalEtapas = count($etapas);
         </div>
     <?php endif; ?>
 
-    <?php if ($puedeCrearAjustes): ?>
-        <form id="cambio-form" class="quote-form contract-adjustment-form form-compact" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/cambios') ?>" method="post">
-            <?= csrf_field() ?>
-            <h3>Registrar cambio posterior</h3>
-            <p class="hint">Un solo flujo para alumno, persona encargada y servicio adicional. No modifica el documento original.</p>
+    <details class="legacy-block">
+        <summary>Padrón nominal heredado (<?= count($alumnos) ?> alumnos)</summary>
+        <p class="hint">Funcionalidad heredada. El alcance vigente trabaja por cantidades de alumnos; estos datos se conservan y no se eliminan.</p>
+        <?php if ($alumnos === []): ?>
+            <p>Aún no hay alumnos en el padrón.</p>
+        <?php else: ?>
+            <div class="table-wrap">
+                <table class="data-table student-table">
+                    <thead><tr><th>N°</th><th>Alumno</th><th>Tipo</th><th>Estado</th><th>Precio aplicado</th><th>Excepción</th><th>Acciones</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($alumnos as $alumno): ?>
+                        <?php
+                        $excepcion = (float) ($alumno['excepcion_delta'] ?? 0);
+                        $precioAplicado = (float) ($alumno['precio_aplicado'] ?? $precioBaseAlumno);
+                        ?>
+                        <tr>
+                            <td><?= esc($alumno['numero_lista'] ?? '') ?></td>
+                            <td>
+                                <strong><?= esc($alumno['nombre_completo']) ?></strong>
+                                <?php if (! empty($alumno['observaciones'])): ?><br><small><?= esc($alumno['observaciones']) ?></small><?php endif; ?>
+                            </td>
+                            <td><?= esc($alumno['tipo_registro']) ?></td>
+                            <td><span class="status stage-status-<?= $alumno['estado'] === 'Activo' ? 'completada' : 'pendiente' ?>"><?= esc($alumno['estado']) ?></span></td>
+                            <td>S/ <?= number_format($precioAplicado, 2) ?></td>
+                            <td><?= $excepcion === 0.0 ? '—' : (($excepcion > 0 ? '+' : '−') . ' S/ ' . number_format(abs($excepcion), 2)) ?></td>
+                            <td>
+                                <?php if ($puedeEditarEtapas && ! $estaCerrado): ?>
+                                    <details class="student-editor">
+                                        <summary>Editar datos</summary>
+
+                                        <form class="student-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/alumnos/' . $alumno['id'] . '?tab=adendas') ?>" method="post">
+                                            <?= csrf_field() ?>
+                                            <input name="nombre_completo" maxlength="150" value="<?= esc($alumno['nombre_completo']) ?>" required>
+                                            <input name="numero_lista" type="number" min="1" max="9999" value="<?= esc($alumno['numero_lista'] ?? '') ?>" placeholder="N°">
+                                            <select name="tipo_registro">
+                                                <option value="Regular" <?= $alumno['tipo_registro'] === 'Regular' ? 'selected' : '' ?>>Regular</option>
+                                                <option value="Incorporado" <?= $alumno['tipo_registro'] === 'Incorporado' ? 'selected' : '' ?>>Incorporado</option>
+                                            </select>
+                                            <input name="observaciones" maxlength="255" value="<?= esc($alumno['observaciones'] ?? '') ?>" placeholder="Observaciones">
+                                            <label class="student-check"><input type="checkbox" name="incluir_en_cuadro" value="1" <?= (int) $alumno['incluir_en_cuadro'] === 1 ? 'checked' : '' ?>> Incluir en cuadro</label>
+                                            <button class="button secondary compact" type="submit">Guardar datos</button>
+                                        </form>
+
+                                        <small class="hint">
+                                            Altas, retiros y excepciones se registran en “Nueva adenda”.
+                                            El precio no se edita aquí.
+                                        </small>
+                                    </details>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </details>
+</section>
+
+<?php if ($puedeCrearAjustes && ! $estaCerrado): ?>
+<dialog id="adenda-dialog" class="contract-modal" aria-labelledby="adenda-dialog-title">
+    <form id="cambio-form" class="quote-form contract-adjustment-form form-compact contract-modal-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/cambios?tab=adendas') ?>" method="post">
+        <?= csrf_field() ?>
+        <input type="hidden" name="tab" value="adendas">
+        <header class="contract-modal-head">
+            <div>
+                <h2 id="adenda-dialog-title">Nueva adenda</h2>
+                <p>Registra un cambio posterior sin modificar el documento original.</p>
+            </div>
+            <button type="button" class="contract-modal-close" data-close-dialog aria-label="Cerrar">&times;</button>
+        </header>
+        <div class="contract-modal-body">
             <div class="form-grid">
                 <label class="form-field">Tipo de cambio
                     <select id="cambio-tipo" name="tipo_cambio" required>
@@ -320,72 +511,113 @@ $totalEtapas = count($etapas);
 
                 <p class="form-field full" id="cambio-impacto"><strong>Impacto financiero: S/ 0.00</strong></p>
             </div>
-            <button class="button primary" type="submit">Registrar cambio</button>
-        </form>
-    <?php endif; ?>
-</section>
-
-<section class="panel contract-panel">
-    <h2>Alumnos del contrato</h2>
-    <p class="stage-summary">
-        <?= count($alumnos) ?> alumnos registrados · Precio base por alumno: S/ <?= number_format((float) $precioBaseAlumno, 2) ?>
-    </p>
-
-    <?php if ($alumnos === []): ?>
-        <p>Aún no hay alumnos en el padrón.</p>
-    <?php else: ?>
-        <div class="table-wrap">
-            <table class="data-table student-table">
-                <thead><tr><th>N°</th><th>Alumno</th><th>Tipo</th><th>Estado</th><th>Precio aplicado</th><th>Excepción</th><th>Acciones</th></tr></thead>
-                <tbody>
-                <?php foreach ($alumnos as $alumno): ?>
-                    <?php
-                    $excepcion = (float) ($alumno['excepcion_delta'] ?? 0);
-                    $precioAplicado = (float) ($alumno['precio_aplicado'] ?? $precioBaseAlumno);
-                    ?>
-                    <tr>
-                        <td><?= esc($alumno['numero_lista'] ?? '') ?></td>
-                        <td>
-                            <strong><?= esc($alumno['nombre_completo']) ?></strong>
-                            <?php if (! empty($alumno['observaciones'])): ?><br><small><?= esc($alumno['observaciones']) ?></small><?php endif; ?>
-                        </td>
-                        <td><?= esc($alumno['tipo_registro']) ?></td>
-                        <td><span class="status stage-status-<?= $alumno['estado'] === 'Activo' ? 'completada' : 'pendiente' ?>"><?= esc($alumno['estado']) ?></span></td>
-                        <td>S/ <?= number_format($precioAplicado, 2) ?></td>
-                        <td><?= $excepcion === 0.0 ? '—' : (($excepcion > 0 ? '+' : '−') . ' S/ ' . number_format(abs($excepcion), 2)) ?></td>
-                        <td>
-                            <?php if ($puedeEditarEtapas): ?>
-                                <details class="student-editor">
-                                    <summary>Editar datos</summary>
-
-                                    <form class="student-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/alumnos/' . $alumno['id']) ?>" method="post">
-                                        <?= csrf_field() ?>
-                                        <input name="nombre_completo" maxlength="150" value="<?= esc($alumno['nombre_completo']) ?>" required>
-                                        <input name="numero_lista" type="number" min="1" max="9999" value="<?= esc($alumno['numero_lista'] ?? '') ?>" placeholder="N°">
-                                        <select name="tipo_registro">
-                                            <option value="Regular" <?= $alumno['tipo_registro'] === 'Regular' ? 'selected' : '' ?>>Regular</option>
-                                            <option value="Incorporado" <?= $alumno['tipo_registro'] === 'Incorporado' ? 'selected' : '' ?>>Incorporado</option>
-                                        </select>
-                                        <input name="observaciones" maxlength="255" value="<?= esc($alumno['observaciones'] ?? '') ?>" placeholder="Observaciones">
-                                        <label class="student-check"><input type="checkbox" name="incluir_en_cuadro" value="1" <?= (int) $alumno['incluir_en_cuadro'] === 1 ? 'checked' : '' ?>> Incluir en cuadro</label>
-                                        <button class="button secondary compact" type="submit">Guardar datos</button>
-                                    </form>
-
-                                    <small class="hint">
-                                        Altas, retiros y excepciones se registran arriba en “Registrar cambio posterior”.
-                                        El precio no se edita aquí.
-                                    </small>
-                                </details>
-                            <?php endif; ?>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
         </div>
-    <?php endif; ?>
+        <footer class="contract-modal-foot">
+            <button type="button" class="button secondary" data-close-dialog>Cancelar</button>
+            <button class="button primary" type="submit">Registrar adenda</button>
+        </footer>
+    </form>
+</dialog>
+<?php endif; ?>
 
-</section>
+<?php if ($puedeCerrar && $cierreDisponible && ! $estaCerrado): ?>
+<dialog id="cierre-dialog" class="contract-modal" aria-labelledby="cierre-dialog-title">
+    <form class="contract-modal-form" action="<?= base_url('admin/contratos/' . $contrato['id'] . '/cerrar?tab=resumen') ?>" method="post">
+        <?= csrf_field() ?>
+        <header class="contract-modal-head">
+            <div>
+                <h2 id="cierre-dialog-title">Finalizar contrato</h2>
+                <p>Esta acción bloquea abonos, correcciones, adendas y cambios de etapas.</p>
+            </div>
+            <button type="button" class="contract-modal-close" data-close-dialog aria-label="Cerrar">&times;</button>
+        </header>
+        <div class="contract-modal-body">
+            <dl class="quote-details contract-details">
+                <div><dt>Contrato</dt><dd><?= esc($codigoContrato) ?></dd></div>
+                <div><dt>Institución</dt><dd><?= esc($contrato['nombre_colegio'] ?: 'Sin especificar') ?></dd></div>
+                <div><dt>Importe vigente</dt><dd>S/ <?= number_format((float) ($resumen['monto_vigente'] ?? 0), 2) ?></dd></div>
+                <div><dt>Total abonado</dt><dd>S/ <?= number_format((float) ($resumen['abonado'] ?? 0), 2) ?></dd></div>
+                <div><dt>Saldo</dt><dd><strong>S/ <?= number_format((float) ($resumen['saldo'] ?? 0), 2) ?></strong></dd></div>
+                <div><dt>Etapas completadas</dt><dd><?= $etapasCompletadas ?>/<?= $totalEtapas ?></dd></div>
+            </dl>
+            <label class="form-field full">Observación de cierre (opcional)
+                <textarea name="cierre_observacion" maxlength="500" rows="3"></textarea>
+            </label>
+        </div>
+        <footer class="contract-modal-foot">
+            <button type="button" class="button secondary" data-close-dialog>Cancelar</button>
+            <button class="button primary" type="submit">Confirmar y finalizar</button>
+        </footer>
+    </form>
+</dialog>
+<?php endif; ?>
+
+<script>
+(() => {
+    const tabs = Array.from(document.querySelectorAll('[data-contract-tab]'));
+    const panels = Array.from(document.querySelectorAll('[data-contract-panel]'));
+    const valid = tabs.map((tab) => tab.dataset.contractTab);
+
+    const show = (name, updateUrl) => {
+        if (!valid.includes(name)) name = 'resumen';
+        tabs.forEach((tab) => {
+            const active = tab.dataset.contractTab === name;
+            tab.classList.toggle('is-active', active);
+            tab.setAttribute('aria-selected', active ? 'true' : 'false');
+            tab.tabIndex = active ? 0 : -1;
+        });
+        panels.forEach((panel) => {
+            panel.hidden = panel.dataset.contractPanel !== name;
+        });
+        if (updateUrl) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', name);
+            url.hash = '';
+            history.replaceState(null, '', url);
+        }
+    };
+
+    tabs.forEach((tab) => {
+        tab.addEventListener('click', () => show(tab.dataset.contractTab, true));
+        tab.addEventListener('keydown', (event) => {
+            const index = tabs.indexOf(tab);
+            if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                event.preventDefault();
+                const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+                show(next.dataset.contractTab, true);
+                next.focus();
+            }
+        });
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get('tab') || (window.location.hash || '').replace('#', '');
+    show(fromUrl || '<?= esc($tabActiva) ?>', false);
+
+    document.querySelectorAll('[data-open-dialog]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const dialog = document.getElementById(button.dataset.openDialog);
+            if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+        });
+    });
+
+    document.querySelectorAll('dialog.contract-modal').forEach((dialog) => {
+        dialog.querySelectorAll('[data-close-dialog]').forEach((button) => {
+            button.addEventListener('click', () => dialog.close());
+        });
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) dialog.close();
+        });
+    });
+
+    const autoOpen = <?= json_encode(session()->getFlashdata('abrir_modal')) ?>;
+    if (autoOpen === 'abono' || autoOpen === 'adenda' || autoOpen === 'cierre') {
+        const dialog = document.getElementById(autoOpen + '-dialog');
+        if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+    }
+})();
+</script>
+
 <script>
 (() => {
     const tipo = document.getElementById('cambio-tipo');

@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Libraries\AdminAccess;
 use App\Libraries\ContratoSaldos;
 use App\Libraries\Notificaciones;
+use App\Libraries\SchemaCompat;
 use App\Models\ContratoAbonoModel;
 use Config\Database;
 use Throwable;
@@ -17,21 +18,27 @@ class AbonoController extends BaseController
             return $this->sinPermiso('No tienes permiso para ver los abonos de este contrato.');
         }
 
-        return redirect()->to(base_url('admin/contratos/' . $contratoId) . '#abonos');
+        return redirect()->to($this->urlContrato($contratoId));
     }
 
     public function store(int $contratoId)
     {
-        $url = base_url('admin/contratos/' . $contratoId) . '#abonos';
+        $url = $this->urlContrato($contratoId);
 
         if (! AdminAccess::can('abonos.registrar')) {
             return redirect()->to($url)->with('error', 'No tienes permiso para registrar abonos.');
         }
 
         $db = Database::connect();
+        if (! SchemaCompat::tieneAbonos($db)) {
+            return redirect()->to($url)->with('error', SchemaCompat::MSG_ABONOS);
+        }
         $contrato = $db->table('contratos')->where('id', $contratoId)->get()->getRowArray();
         if ($contrato === null) {
             return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
+        }
+        if ($this->contratoCerrado($contrato)) {
+            return redirect()->to($url)->with('error', 'El contrato está finalizado: no se pueden registrar abonos.')->with('abrir_modal', 'abono');
         }
 
         $fecha = $this->postString('fecha_abono');
@@ -40,12 +47,12 @@ class AbonoController extends BaseController
 
         $error = $this->validarDatos($fecha, $monto, $observacion, (string) ($contrato['fecha_contrato'] ?? ''));
         if ($error !== null) {
-            return redirect()->to($url)->withInput()->with('error', $error);
+            return redirect()->to($url)->withInput()->with('error', $error)->with('abrir_modal', 'abono');
         }
 
         $huella = ContratoSaldos::huella($contratoId, $fecha, $monto, $observacion);
         if ($db->table('contrato_abonos')->where('huella', $huella)->countAllResults() > 0) {
-            return redirect()->to($url)->withInput()->with('error', 'Ya existe un abono con la misma fecha, monto y observación. Revisa el historial antes de duplicarlo.');
+            return redirect()->to($url)->withInput()->with('error', 'Ya existe un abono con la misma fecha, monto y observación. Revisa el historial antes de duplicarlo.')->with('abrir_modal', 'abono');
         }
 
         $db->transBegin();
@@ -95,7 +102,7 @@ class AbonoController extends BaseController
                 ? 'Ese abono ya fue registrado. Revisa el historial para no duplicarlo.'
                 : 'No se pudo registrar el abono. Inténtalo nuevamente.';
 
-            return redirect()->to($url)->withInput()->with('error', $mensaje);
+            return redirect()->to($url)->withInput()->with('error', $mensaje)->with('abrir_modal', 'abono');
         }
 
         return redirect()->to($url)->with('mensaje', 'Abono registrado. El saldo del contrato fue actualizado.');
@@ -103,7 +110,7 @@ class AbonoController extends BaseController
 
     public function anular(int $contratoId, int $abonoId)
     {
-        $url = base_url('admin/contratos/' . $contratoId) . '#abonos';
+        $url = $this->urlContrato($contratoId);
 
         if (! AdminAccess::can('abonos.corregir')) {
             return redirect()->to($url)->with('error', 'No tienes permiso para anular abonos.');
@@ -115,6 +122,17 @@ class AbonoController extends BaseController
         }
 
         $db = Database::connect();
+        if (! SchemaCompat::tieneAbonos($db)) {
+            return redirect()->to($url)->with('error', SchemaCompat::MSG_ABONOS);
+        }
+        $contrato = $db->table('contratos')->where('id', $contratoId)->get()->getRowArray();
+        if ($contrato === null) {
+            return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
+        }
+        if ($this->contratoCerrado($contrato)) {
+            return redirect()->to($url)->with('error', 'El contrato está finalizado: no se pueden anular abonos.');
+        }
+
         $db->transBegin();
         try {
             ContratoSaldos::resumen($db, $contratoId, true);
@@ -168,7 +186,7 @@ class AbonoController extends BaseController
 
     public function corregir(int $contratoId, int $abonoId)
     {
-        $url = base_url('admin/contratos/' . $contratoId) . '#abonos';
+        $url = $this->urlContrato($contratoId);
 
         if (! AdminAccess::can('abonos.corregir')) {
             return redirect()->to($url)->with('error', 'No tienes permiso para corregir abonos.');
@@ -180,9 +198,15 @@ class AbonoController extends BaseController
         $motivo = $this->postString('motivo_anulacion');
 
         $db = Database::connect();
+        if (! SchemaCompat::tieneAbonos($db)) {
+            return redirect()->to($url)->with('error', SchemaCompat::MSG_ABONOS);
+        }
         $contrato = $db->table('contratos')->where('id', $contratoId)->get()->getRowArray();
         if ($contrato === null) {
             return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
+        }
+        if ($this->contratoCerrado($contrato)) {
+            return redirect()->to($url)->with('error', 'El contrato está finalizado: no se pueden corregir abonos.');
         }
 
         $error = $this->validarDatos($fecha, $monto, $observacion, (string) ($contrato['fecha_contrato'] ?? ''));
@@ -263,6 +287,20 @@ class AbonoController extends BaseController
         }
 
         return redirect()->to($url)->with('mensaje', 'Abono corregido. El original quedó anulado y el reemplazo registrado con trazabilidad.');
+    }
+
+    private function urlContrato(int $contratoId): string
+    {
+        return base_url('admin/contratos/' . $contratoId . '?tab=abonos#abonos');
+    }
+
+    private function contratoCerrado(array $contrato): bool
+    {
+        return in_array(
+            mb_strtolower(trim((string) ($contrato['estado_contrato'] ?? ''))),
+            ['finalizado', 'finalizada', 'cerrado', 'cerrada'],
+            true
+        );
     }
 
     private function validarDatos(string $fecha, ?float $monto, string $observacion, string $fechaContrato): ?string

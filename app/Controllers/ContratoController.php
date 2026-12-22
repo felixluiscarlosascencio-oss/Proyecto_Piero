@@ -7,8 +7,8 @@ use App\Libraries\ContratoEtapas;
 use App\Libraries\ContratoSaldos;
 use App\Libraries\DocumentoCodigo;
 use App\Libraries\Notificaciones;
+use App\Libraries\SchemaCompat;
 use App\Models\ContratoAbonoModel;
-use App\Models\ServicioModel;
 use Config\Database;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -16,6 +16,11 @@ use Throwable;
 
 class ContratoController extends BaseController
 {
+    /**
+     * Modal que debe reabrirse cuando una acción falla y la vista se vuelve a mostrar.
+     */
+    private string $modalError = '';
+
     public function index()
     {
         if (! AdminAccess::can('contratos.ver')) {
@@ -23,7 +28,20 @@ class ContratoController extends BaseController
         }
 
         $db = Database::connect();
-        $contratos = $db->table('contratos')->orderBy('id', 'DESC')->get()->getResultArray();
+        $vista = (string) ($this->request->getGet('vista') ?? 'todos');
+        if (! in_array($vista, ['todos', 'activos', 'finalizados'], true)) {
+            $vista = 'todos';
+        }
+
+        $cerrados = ['finalizado', 'finalizada', 'cerrado', 'cerrada'];
+        $builder = $db->table('contratos');
+        if ($vista === 'activos') {
+            $builder->whereNotIn('estado_contrato', $cerrados);
+        } elseif ($vista === 'finalizados') {
+            $builder->whereIn('estado_contrato', $cerrados);
+        }
+
+        $contratos = $builder->orderBy('id', 'DESC')->get()->getResultArray();
         $etapas = $this->etapasPorContrato($db, array_map(static fn ($contrato) => (int) $contrato['id'], $contratos));
         $totalEtapas = count(ContratoEtapas::ETAPAS);
 
@@ -34,7 +52,7 @@ class ContratoController extends BaseController
         }
         unset($contrato);
 
-        return view('admin/contratos/index', ['contratos' => $contratos]);
+        return view('admin/contratos/index', ['contratos' => $contratos, 'vista' => $vista]);
     }
 
     public function editar(int $id)
@@ -83,6 +101,8 @@ class ContratoController extends BaseController
         $montoPagado = $resumen['abonado'];
         $saldoVigente = $resumen['saldo'];
         $abonos = $db->tableExists('contrato_abonos') ? (new ContratoAbonoModel())->porContrato($id) : [];
+        $abonosDisponibles = SchemaCompat::tieneAbonos($db);
+        $cierreDisponible = SchemaCompat::tieneCierre($db);
         $personaVigente = $this->personaVigente($contrato, $ajustes);
 
         $serviciosCatalogo = $db->tableExists('servicios')
@@ -94,34 +114,49 @@ class ContratoController extends BaseController
                 ->getResultArray()
             : [];
 
-        $costoInternoEstimado = null;
-        if (AdminAccess::isAdmin()) {
-            $catalogo = (new ServicioModel())->select('id, nombre_item, precio_interno')->where('activo', 1)->findAll();
-            $porId = [];
-            $porNombre = [];
-            foreach ($catalogo as $servicioCatalogo) {
-                $porId[(int) $servicioCatalogo['id']] = (float) $servicioCatalogo['precio_interno'];
-                $porNombre[(string) $servicioCatalogo['nombre_item']] = (float) $servicioCatalogo['precio_interno'];
-            }
+        $estaCerrado = $this->contratoCerrado($contrato);
+        $etapasCompletadas = count(array_filter($etapas, static fn ($etapa) => $etapa['estado'] === 'completada'));
+        $totalEtapas = count(ContratoEtapas::ETAPAS);
+        $saldoCierre = round((float) ($resumen['saldo'] ?? 0), 2);
+        $condicionesCierre = [
+            'saldo' => [
+                'ok'      => $saldoCierre === 0.0,
+                'label'   => 'Saldo pendiente igual a S/ 0.00',
+                'detalle' => $saldoCierre === 0.0
+                    ? 'El contrato no tiene saldo pendiente.'
+                    : ($saldoCierre > 0
+                        ? 'Falta cobrar S/ ' . number_format($saldoCierre, 2) . '.'
+                        : 'Existe un saldo a favor de S/ ' . number_format(abs($saldoCierre), 2) . '; regularízalo antes de cerrar.'),
+            ],
+            'etapas' => [
+                'ok'      => $etapasCompletadas === $totalEtapas,
+                'label'   => 'Las 5 etapas operativas completadas',
+                'detalle' => $etapasCompletadas === $totalEtapas
+                    ? 'Todas las etapas están completadas.'
+                    : $etapasCompletadas . ' de ' . $totalEtapas . ' etapas completadas.',
+            ],
+        ];
+        if (! $cierreDisponible) {
+            $condicionesCierre = [
+                'esquema' => [
+                    'ok'      => false,
+                    'label'   => 'Base de datos actualizada',
+                    'detalle' => 'Faltan las columnas de cierre en contratos. Aplica la actualización pendiente para habilitar el cierre.',
+                ],
+            ] + $condicionesCierre;
+        }
+        $puedeCerrar = AdminAccess::can('contratos.cerrar');
+        $puedeCerrarAhora = $puedeCerrar
+            && ! $estaCerrado
+            && ! in_array(false, array_column($condicionesCierre, 'ok'), true);
 
-            $costoUnitario = 0.0;
-            $serviciosVinculados = 0;
-            foreach ($contrato['servicios'] as $servicio) {
-                if (! is_array($servicio)) {
-                    continue;
-                }
-                $servicioId = filter_var($servicio['servicio_id'] ?? null, FILTER_VALIDATE_INT);
-                $costo = $servicioId !== false && isset($porId[$servicioId])
-                    ? $porId[$servicioId]
-                    : ($porNombre[(string) ($servicio['nombre'] ?? '')] ?? null);
-                if ($costo !== null) {
-                    $costoUnitario += $costo;
-                    $serviciosVinculados++;
-                }
-            }
-            if ($serviciosVinculados > 0) {
-                $costoInternoEstimado = round($costoUnitario * (int) $contrato['cant_alumnos_inicial'], 2);
-            }
+        $cerradoPor = null;
+        if (! empty($contrato['cerrado_por'])) {
+            $cerradoPor = $db->table('usuarios')
+                ->select('nombre, usuario')
+                ->where('id', (int) $contrato['cerrado_por'])
+                ->get()
+                ->getRowArray();
         }
 
         return view('admin/contratos/editar', [
@@ -137,21 +172,31 @@ class ContratoController extends BaseController
             'abonos' => $abonos,
             'personaVigente' => $personaVigente,
             'serviciosCatalogo' => $serviciosCatalogo,
-            'costoInternoEstimado' => $costoInternoEstimado,
+            'estaCerrado' => $estaCerrado,
+            'condicionesCierre' => $condicionesCierre,
+            'puedeCerrar' => $puedeCerrar,
+            'puedeCerrarAhora' => $puedeCerrarAhora,
+            'cerradoPor' => $cerradoPor,
+            'abonosDisponibles' => $abonosDisponibles,
+            'cierreDisponible' => $cierreDisponible,
         ]);
     }
 
     public function actualizarEtapa(int $id)
     {
-        $urlContrato = base_url('admin/contratos/' . $id);
+        $urlContrato = base_url('admin/contratos/' . $id . '?tab=avance');
 
         if (! AdminAccess::can('contratos.editar')) {
             return redirect()->to($urlContrato)->with('error', 'No tienes permiso para actualizar el avance operativo.');
         }
 
         $db = Database::connect();
-        if ($db->table('contratos')->where('id', $id)->countAllResults() === 0) {
+        $contratoActual = $db->table('contratos')->where('id', $id)->get()->getRowArray();
+        if ($contratoActual === null) {
             return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
+        }
+        if ($this->contratoCerrado($contratoActual)) {
+            return redirect()->to($urlContrato)->with('error', 'El contrato está finalizado: el avance operativo ya no puede modificarse.');
         }
 
         $etapa = $this->postString('etapa');
@@ -231,6 +276,118 @@ class ContratoController extends BaseController
         return redirect()->to($urlContrato)->with('mensaje', 'Avance operativo actualizado.');
     }
 
+    public function cerrar(int $id)
+    {
+        $url = base_url('admin/contratos/' . $id . '?tab=resumen');
+
+        if (! AdminAccess::can('contratos.cerrar')) {
+            return redirect()->to($url)->with('error', 'No tienes permiso para finalizar contratos.');
+        }
+
+        if ($this->request->getMethod() !== 'POST') {
+            return redirect()->to($url)->with('error', 'Acción no válida.');
+        }
+
+        $observacion = $this->postString('cierre_observacion');
+        if (mb_strlen($observacion) > 500) {
+            return redirect()->to($url)->withInput()->with('error', 'La observación de cierre no puede superar los 500 caracteres.');
+        }
+
+        $db = Database::connect();
+        if (! SchemaCompat::tieneCierre($db)) {
+            return redirect()->to($url)->withInput()->with('error', SchemaCompat::MSG_CIERRE);
+        }
+        $db->transBegin();
+        try {
+            $resumen = ContratoSaldos::resumen($db, $id, true);
+            $contrato = $resumen['contrato'];
+            if ($contrato === null) {
+                throw new \RuntimeException('No se encontró el contrato.');
+            }
+            if ($this->contratoCerrado($contrato)) {
+                throw new \RuntimeException('El contrato ya está finalizado.');
+            }
+
+            $saldo = round((float) $resumen['saldo'], 2);
+            if ($saldo !== 0.0) {
+                throw new \RuntimeException(
+                    $saldo > 0
+                        ? 'No se puede finalizar: queda un saldo pendiente de S/ ' . number_format($saldo, 2) . '.'
+                        : 'No se puede finalizar: existe un saldo a favor de S/ ' . number_format(abs($saldo), 2) . '.'
+                );
+            }
+
+            $completadas = $db->table('contrato_etapas')
+                ->where('contrato_id', $id)
+                ->where('estado', 'completada')
+                ->countAllResults();
+            if ($completadas !== count(ContratoEtapas::ETAPAS)) {
+                throw new \RuntimeException('No se puede finalizar: deben completarse las 5 etapas operativas.');
+            }
+
+            $ahora = date('Y-m-d H:i:s');
+            $actualizado = $db->table('contratos')
+                ->where('id', $id)
+                ->whereNotIn('estado_contrato', ['finalizado', 'finalizada', 'cerrado', 'cerrada'])
+                ->update([
+                    'estado_contrato'    => 'Finalizado',
+                    'cerrado_en'         => $ahora,
+                    'cerrado_por'        => (int) session()->get('id_usuario'),
+                    'cierre_observacion' => $observacion !== '' ? $observacion : null,
+                ]);
+            if (! $actualizado || $db->affectedRows() !== 1) {
+                throw new \RuntimeException('El contrato cambió mientras se finalizaba. Vuelve a intentarlo.');
+            }
+
+            $db->table('eventos_comerciales')->insert([
+                'cotizacion_id' => null,
+                'contrato_id'   => $id,
+                'tipo'          => 'contrato_finalizado',
+                'detalle'       => json_encode([
+                    'estado_anterior' => (string) ($contrato['estado_contrato'] ?? ''),
+                    'monto_vigente'   => (float) $resumen['monto_vigente'],
+                    'abonado'         => (float) $resumen['abonado'],
+                    'saldo'           => $saldo,
+                    'cerrado_en'      => $ahora,
+                    'observacion'     => $observacion,
+                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'usuario_id'    => (int) session()->get('id_usuario'),
+                'creado_en'     => $ahora,
+            ]);
+
+            if ($db->transStatus() === false) {
+                throw new \RuntimeException('La transacción de cierre falló.');
+            }
+            $db->transCommit();
+        } catch (Throwable $exception) {
+            $db->transRollback();
+            log_message('error', 'No se pudo finalizar el contrato #' . $id . ': ' . $exception->getMessage());
+
+            return redirect()->to($url)->withInput()->with('error', $exception->getMessage());
+        }
+
+        Notificaciones::paraPermiso(
+            'contratos.ver',
+            'contrato_finalizado',
+            'Contrato finalizado',
+            'El contrato #' . $id . ' fue finalizado con saldo cero.',
+            'admin/contratos/' . $id,
+            'contrato',
+            $id
+        );
+
+        return redirect()->to($url)->with('mensaje', 'Contrato finalizado. Se conserva el historial y quedó bloqueado para nuevas modificaciones.');
+    }
+
+    private function contratoCerrado(array $contrato): bool
+    {
+        return in_array(
+            mb_strtolower(trim((string) ($contrato['estado_contrato'] ?? ''))),
+            ['finalizado', 'finalizada', 'cerrado', 'cerrada'],
+            true
+        );
+    }
+
     private function etapasPorContrato($db, array $contratoIds): array
     {
         if ($contratoIds === []) {
@@ -275,7 +432,8 @@ class ContratoController extends BaseController
 
     public function registrarCambio(int $id)
     {
-        $url = base_url('admin/contratos/' . $id);
+        $url = base_url('admin/contratos/' . $id . '?tab=adendas');
+        $this->modalError = 'adenda';
 
         if (! AdminAccess::can('contratos.editar')) {
             return redirect()->to($url)->with('error', 'No tienes permiso para registrar cambios.');
@@ -285,6 +443,9 @@ class ContratoController extends BaseController
         $contrato = $db->table('contratos')->where('id', $id)->get()->getRowArray();
         if ($contrato === null) {
             return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
+        }
+        if ($this->contratoCerrado($contrato)) {
+            return $this->errorCambio($url, 'El contrato está finalizado: no se pueden registrar adendas.');
         }
 
         $tipo = $this->postString('tipo_cambio');
@@ -409,6 +570,9 @@ class ContratoController extends BaseController
                 'telefono_nuevo'    => $telefono,
             ];
         } elseif ($tipo === 'alumnos_cantidad') {
+            if (! SchemaCompat::tieneCantidadVigente($db)) {
+                return $this->errorCambio($url, SchemaCompat::MSG_CANTIDAD);
+            }
             $nuevaCantidad = filter_var($this->request->getPost('cantidad_nueva'), FILTER_VALIDATE_INT);
             $actual = ContratoSaldos::resumen($db, $id);
 
@@ -487,7 +651,9 @@ class ContratoController extends BaseController
                     'impacto'           => $impacto,
                 ];
 
-                $db->table('contratos')->where('id', $id)->update(['cant_alumnos_vigente' => $nuevaCantidad]);
+                if (SchemaCompat::tieneCantidadVigente($db)) {
+                    $db->table('contratos')->where('id', $id)->update(['cant_alumnos_vigente' => $nuevaCantidad]);
+                }
             }
 
             if ($nuevoAlumno !== null) {
@@ -581,15 +747,20 @@ class ContratoController extends BaseController
 
     public function actualizarAlumno(int $id, int $alumnoId)
     {
-        $url = base_url('admin/contratos/' . $id);
+        $url = base_url('admin/contratos/' . $id . '?tab=adendas');
+        $this->modalError = '';
 
         if (! AdminAccess::can('contratos.editar')) {
             return redirect()->to($url)->with('error', 'No tienes permiso para editar alumnos.');
         }
 
         $db = Database::connect();
-        if ($db->table('contratos')->where('id', $id)->countAllResults() === 0) {
+        $contratoActual = $db->table('contratos')->where('id', $id)->get()->getRowArray();
+        if ($contratoActual === null) {
             return redirect()->to(base_url('admin/contratos'))->with('error', 'No se encontró el contrato.');
+        }
+        if ($this->contratoCerrado($contratoActual)) {
+            return redirect()->to($url)->with('error', 'El contrato está finalizado: los datos del alumno ya no pueden modificarse.');
         }
 
         $alumno = $this->alumnoDelContrato($db, $id, $alumnoId);
@@ -666,7 +837,9 @@ class ContratoController extends BaseController
 
     private function errorCambio(string $url, string $mensaje)
     {
-        return redirect()->to($url)->withInput()->with('error', $mensaje);
+        $redirect = redirect()->to($url)->withInput()->with('error', $mensaje);
+
+        return $this->modalError !== '' ? $redirect->with('abrir_modal', $this->modalError) : $redirect;
     }
 
     private function personaVigente(array $contrato, array $ajustes): array
@@ -844,9 +1017,11 @@ class ContratoController extends BaseController
         $pdf->setPaper('A4', 'portrait');
         $pdf->render();
 
-        $db->table('contrato_ajustes')->where('id', $ajusteId)->update([
-            'pdf_generado_en' => date('Y-m-d H:i:s'),
-        ]);
+        if (SchemaCompat::tienePdfAjuste($db)) {
+            $db->table('contrato_ajustes')->where('id', $ajusteId)->update([
+                'pdf_generado_en' => date('Y-m-d H:i:s'),
+            ]);
+        }
 
         $codigo = preg_replace('/[^A-Za-z0-9._-]/', '-', (string) (($ajuste['codigo'] ?? '') ?: ('ade-' . $ajusteId)));
 

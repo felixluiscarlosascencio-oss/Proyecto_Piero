@@ -70,6 +70,7 @@ $routes->group('admin', ['filter' => 'auth'], static function ($routes): void {
     $routes->get('contratos/(:num)/adendas/(:num)/pdf', 'ContratoController::descargarAdendaPdf/$1/$2', ['filter' => 'auth:contratos.ver']);
     $routes->post('contratos/(:num)/cambios', 'ContratoController::registrarCambio/$1', ['filter' => 'auth:contratos.editar']);
     $routes->post('contratos/(:num)/etapas', 'ContratoController::actualizarEtapa/$1', ['filter' => 'auth:contratos.editar']);
+    $routes->post('contratos/(:num)/cerrar', 'ContratoController::cerrar/$1', ['filter' => 'auth:contratos.cerrar']);
     $routes->post('contratos/(:num)/alumnos/(:num)', 'ContratoController::actualizarAlumno/$1/$2', ['filter' => 'auth:contratos.editar']);
     $routes->get('contratos/(:num)/abonos', 'AbonoController::index/$1', ['filter' => 'auth:abonos.ver']);
     $routes->post('contratos/(:num)/abonos', 'AbonoController::store/$1', ['filter' => 'auth:abonos.registrar']);

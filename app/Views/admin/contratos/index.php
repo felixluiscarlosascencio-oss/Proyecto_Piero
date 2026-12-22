@@ -11,6 +11,20 @@
 <?php if ($mensaje = session()->getFlashdata('mensaje')): ?><div class="alert success"><?= esc($mensaje) ?></div><?php endif; ?>
 <?php if ($error = session()->getFlashdata('error')): ?><div class="alert error"><?= esc($error) ?></div><?php endif; ?>
 
+<?php
+$vista = $vista ?? 'todos';
+$filtros = [
+    'todos'       => 'Todos',
+    'activos'     => 'Activos',
+    'finalizados' => 'Finalizados',
+];
+?>
+<nav class="contract-list-filters" aria-label="Filtrar contratos">
+    <?php foreach ($filtros as $clave => $etiqueta): ?>
+        <a class="button compact <?= $vista === $clave ? 'primary' : 'secondary' ?>" href="<?= base_url('admin/contratos?vista=' . $clave) ?>"><?= esc($etiqueta) ?></a>
+    <?php endforeach; ?>
+</nav>
+
 <?php if ($contratos === []): ?>
     <section class="panel empty-state">No hay contratos registrados.</section>
 <?php else: ?>

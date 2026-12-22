@@ -49,6 +49,7 @@ class AdminAccess
             'permissions' => [
                 'contratos.ver'    => 'Contratos',
                 'contratos.editar' => 'Editar contratos y adendas',
+                'contratos.cerrar' => 'Finalizar (cerrar) contratos',
             ],
         ],
         'abonos' => [
